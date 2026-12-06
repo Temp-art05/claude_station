@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { RotateCcw } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
+import { ideIcon } from "./ide/ideIcons";
 
 interface Cell {
   no: number;
@@ -98,18 +98,24 @@ export function parsePatchRows(patch: string): Row[] {
   return rows;
 }
 
-function Half({ cell, tone }: { cell: Cell | null; tone: "del" | "add" }) {
+type Tone = "ins" | "del" | "mod" | null;
+const FILL: Record<string, string> = {
+  ins: "var(--ide-diff-inserted)",
+  del: "var(--ide-diff-deleted)",
+  mod: "var(--ide-diff-modified)",
+};
+
+/** One side of a row: line number + text, filled by what happened to it. */
+function Half({ cell, tone, edge }: { cell: Cell | null; tone: Tone; edge?: boolean }) {
   return (
     <div
-      className={cn(
-        "flex min-w-0 flex-1",
-        cell ? (tone === "del" ? "bg-err/10" : "bg-ok/10") : "bg-white/3",
-      )}
+      className={cn("flex min-w-0 flex-1", edge && "border-r border-(--ide-frame)")}
+      style={{ background: cell ? (tone ? FILL[tone] : undefined) : "var(--ide-diff-filler)" }}
     >
-      <span className="w-11 shrink-0 border-r border-hairline px-1.5 text-right text-ink-faint select-none">
+      <span className="w-12 shrink-0 pr-3 text-right text-(--ide-line-no) select-none">
         {cell?.no ?? ""}
       </span>
-      <span className="min-w-0 flex-1 px-2 break-all whitespace-pre-wrap">{cell?.text ?? ""}</span>
+      <span className="min-w-0 flex-1 pr-3 break-all whitespace-pre-wrap">{cell?.text ?? ""}</span>
     </div>
   );
 }
@@ -119,32 +125,32 @@ export function SideBySideDiff({
   onRevertHunk,
 }: {
   patch: string;
-  /** Present only for working-tree diffs: the ⤺ Rollback button per hunk. */
+  /** Present only for working-tree diffs: the Rollback action per hunk. */
   onRevertHunk?: (hunkIndex: number) => void;
 }) {
   const rows = useMemo(() => parsePatchRows(patch), [patch]);
 
   if (rows.length === 0) {
-    return <p className="p-4 text-xs text-ink-faint">No changes against HEAD.</p>;
+    return <p className="p-4 text-(--ide-fg-faint)">Contents are identical.</p>;
   }
 
   return (
-    <div className="h-full overflow-auto bg-base font-mono m3-label-md leading-relaxed">
+    <div className="ide-code h-full overflow-auto bg-(--ide-island)">
       {rows.map((row, i) => {
         if (row.kind === "hunk") {
           return (
             <div
               key={i}
-              className="group flex items-center gap-2 border-y border-hairline bg-surface-2 px-3 py-0.5 m3-label-sm text-accent"
+              className="group flex h-7 items-center gap-2 bg-(--ide-caret-row) px-3 text-[12px] text-(--ide-fg-faint)"
             >
               <span className="min-w-0 flex-1 truncate">{row.label}</span>
               {onRevertHunk && (
                 <button
                   onClick={() => onRevertHunk(row.index)}
                   title="Rollback this hunk — revert just these lines in the working tree"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-pill border border-hairline px-1.5 py-0.5 m3-label-sm text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 hover:border-err/40 hover:text-err"
+                  className="inline-flex h-[22px] cursor-pointer items-center gap-1 rounded-md px-1.5 font-sans text-(--ide-fg-muted) opacity-0 transition-opacity group-hover:opacity-100 hover:bg-(--ide-hover-strong) hover:text-(--ide-fg)"
                 >
-                  <RotateCcw size={16} /> Rollback
+                  <img src={ideIcon("vcs-revert")} alt="" className="ide-ico" /> Rollback
                 </button>
               )}
             </div>
@@ -153,31 +159,17 @@ export function SideBySideDiff({
         if (row.kind === "ctx") {
           return (
             <div key={i} className="flex">
-              <div className="flex min-w-0 flex-1 border-r border-hairline">
-                <span className="w-11 shrink-0 border-r border-hairline px-1.5 text-right text-ink-faint select-none">
-                  {row.left?.no}
-                </span>
-                <span className="min-w-0 flex-1 px-2 break-all whitespace-pre-wrap">
-                  {row.left?.text}
-                </span>
-              </div>
-              <div className="flex min-w-0 flex-1">
-                <span className="w-11 shrink-0 border-r border-hairline px-1.5 text-right text-ink-faint select-none">
-                  {row.right?.no}
-                </span>
-                <span className="min-w-0 flex-1 px-2 break-all whitespace-pre-wrap">
-                  {row.right?.text}
-                </span>
-              </div>
+              <Half cell={row.left} tone={null} edge />
+              <Half cell={row.right} tone={null} />
             </div>
           );
         }
+        // Both sides present = a modified line; one side only = inserted/deleted.
+        const both = !!row.left && !!row.right;
         return (
           <div key={i} className="flex">
-            <div className="flex min-w-0 flex-1 border-r border-hairline">
-              <Half cell={row.left} tone="del" />
-            </div>
-            <Half cell={row.right} tone="add" />
+            <Half cell={row.left} tone={both ? "mod" : "del"} edge />
+            <Half cell={row.right} tone={both ? "mod" : "ins"} />
           </div>
         );
       })}

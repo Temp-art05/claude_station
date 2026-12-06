@@ -44,11 +44,12 @@
   --ide-gutter-added: #549159;
   --ide-gutter-modified: #375fad;
   --ide-gutter-deleted: #868a91;
-  --ide-diff-inserted: #294436;
-  --ide-diff-deleted: #484a4a;
-  --ide-diff-modified: #385570;
-  --ide-diff-inserted-word: #3b6b4b;
-  --ide-diff-deleted-word: #5e3535;
+  /* Diff fills: the IDE's change colours over the island background (Darcula's
+     own #294436/#484A4A/#385570 were tuned for a #2B2B2B editor). */
+  --ide-diff-inserted: #20342a;
+  --ide-diff-deleted: #2a2b2e;
+  --ide-diff-modified: #1e2c47;
+  --ide-diff-filler: #1c1d20;
 
   --ide-ok: #6db083;
   --ide-warn: #d59637;

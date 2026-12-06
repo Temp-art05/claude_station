@@ -1,9 +1,8 @@
 import { useEffect, useRef } from "react";
-import { EditorState, Prec, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { StreamLanguage } from "@codemirror/language";
 import { basicSetup } from "codemirror";
-import { oneDark } from "@codemirror/theme-one-dark";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
@@ -19,6 +18,7 @@ import { ruby } from "@codemirror/legacy-modes/mode/ruby";
 import { swift } from "@codemirror/legacy-modes/mode/swift";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { shouldPushDoc } from "./autosave";
+import { androidStudioTheme, vcsGutter, type VcsMarks } from "./ide/cmTheme";
 
 /**
  * Language by extension. A miss is fine — the file still edits, it just isn't
@@ -104,9 +104,14 @@ interface Props {
   onSave: () => void;
   /** Caret position, 1-based, for the status bar. */
   onCursor?: (line: number, col: number) => void;
+  /** Change bars against HEAD; "all" for a file git does not track yet. */
+  vcs?: VcsMarks | "all" | null;
 }
 
-export default function FileEditor({ path, doc, onChange, onSave, onCursor }: Props) {
+export default function FileEditor({ path, doc, onChange, onSave, onCursor, vcs }: Props) {
+  // The change bars move with every save; swapping them in a compartment keeps
+  // the editor (caret, scroll, undo history) exactly where it was.
+  const vcsSlot = useRef(new Compartment());
   const host = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   // The last text this editor emitted. The parent stores that exact string, so
@@ -128,7 +133,9 @@ export default function FileEditor({ path, doc, onChange, onSave, onCursor }: Pr
         doc,
         extensions: [
           basicSetup,
-          oneDark,
+          androidStudioTheme,
+          // Lowest precedence puts the bars after the line numbers, by the code.
+          Prec.lowest(vcsSlot.current.of(vcs ? vcsGutter(vcs) : [])),
           EditorView.lineWrapping,
           ...(lang ? [lang] : []),
           // Highest precedence so Mod-s beats anything basicSetup binds, and
@@ -175,5 +182,11 @@ export default function FileEditor({ path, doc, onChange, onSave, onCursor }: Pr
     });
   }, [doc]);
 
-  return <div ref={host} className="h-full overflow-auto text-[12px]" />;
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: vcsSlot.current.reconfigure(vcs ? vcsGutter(vcs) : []),
+    });
+  }, [vcs]);
+
+  return <div ref={host} className="h-full overflow-auto" />;
 }

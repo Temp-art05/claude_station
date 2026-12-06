@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileText } from "@/components/ui/icons";
 import type { Project } from "@claude-station/shared";
 import { useConfirm } from "@/components/ui/confirm";
 import { Splitter } from "@/components/ui/Splitter";
@@ -15,6 +14,7 @@ import { BranchMenu } from "./BranchMenu";
 import { androidVectorToSvg, svgDataUrl } from "./androidVector";
 import { FileTree } from "./FileTree";
 import "./ide/ide.css";
+import { marksFromPatch } from "./ide/vcsMarks";
 import {
   Balloon,
   EditorTabs,
@@ -94,24 +94,38 @@ const DND_MIME = "application/x-station-change";
 /** Minimal unified-diff colouring — the "All changes" overview. */
 function UnifiedDiff({ patch }: { patch: string }) {
   if (!patch.trim()) {
-    return <p className="p-4 text-xs text-ink-faint">No changes against HEAD.</p>;
+    return <p className="p-4 text-(--ide-fg-faint)">Contents are identical.</p>;
   }
   return (
-    <pre className="scroll-x h-full overflow-auto bg-base px-3 py-2 font-mono m3-label-md leading-relaxed">
-      {patch.split("\n").map((line, i) => (
-        <div
-          key={i}
-          className={cn(
-            line.startsWith("+") && !line.startsWith("+++") && "text-ok",
-            line.startsWith("-") && !line.startsWith("---") && "text-err",
-            line.startsWith("@@") && "text-accent",
-            (line.startsWith("diff ") || line.startsWith("index ")) && "text-ink-faint",
-          )}
-        >
-          {line || " "}
-        </div>
-      ))}
-    </pre>
+    <div className="ide-code h-full overflow-auto bg-(--ide-island) py-1">
+      {patch.split("\n").map((line, i) => {
+        const add = line.startsWith("+") && !line.startsWith("+++");
+        const del = line.startsWith("-") && !line.startsWith("---");
+        const hunk = line.startsWith("@@");
+        const meta = /^(diff |index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(
+          line,
+        );
+        return (
+          <div
+            key={i}
+            className={cn(
+              "px-4 break-all whitespace-pre-wrap",
+              hunk && "mt-1 bg-(--ide-caret-row) text-(--ide-fg-faint)",
+              meta && "text-(--ide-fg-faint)",
+            )}
+            style={{
+              background: add
+                ? "var(--ide-diff-inserted)"
+                : del
+                  ? "var(--ide-diff-deleted)"
+                  : undefined,
+            }}
+          >
+            {line || " "}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -135,12 +149,10 @@ function rawSrc(projectId: string, pathId: string, file: string, rev: "worktree"
 function ImagePane({ src, label, missing }: { src: string; label: string; missing?: boolean }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <p className="m3-label-sm border-b border-hairline px-3 py-2 font-semibold text-ink-faint uppercase">
-        {label}
-      </p>
+      <p className="flex h-8 shrink-0 items-center px-3 text-(--ide-fg-muted)">{label}</p>
       <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-4">
         {missing ? (
-          <p className="m3-body-sm text-ink-faint">— none —</p>
+          <p className="text-(--ide-fg-faint)">No file on this side</p>
         ) : (
           <img
             src={src}
@@ -164,7 +176,7 @@ function ImagePane({ src, label, missing }: { src: string; label: string; missin
 function VectorPane({ src, note }: { src: string; note?: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-6 text-ink">
+      <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-6 text-(--ide-fg)">
         {/* An icon declares its own 14dp and would render 14px. Vectors scale, so
             the preview is sized by the pane and capped, not by the file. */}
         <img
@@ -173,7 +185,7 @@ function VectorPane({ src, note }: { src: string; note?: string }) {
           className="h-[min(100%,20rem)] w-[min(100%,20rem)] object-contain"
         />
       </div>
-      {note && <p className="m3-label-sm border-t border-hairline px-3 py-2 text-warn">{note}</p>}
+      {note && <p className="bg-[#44321d] px-3 py-2 text-[#e8c48a]">{note}</p>}
     </div>
   );
 }
@@ -197,53 +209,59 @@ function SearchResults({
   onOpen: (path: string) => void;
 }) {
   if (!data) {
-    return <p className="m3-body-sm px-2 py-2 text-ink-faint">{loading ? "Searching…" : ""}</p>;
+    return <p className="px-2 py-1 text-(--ide-fg-faint)">{loading ? "Searching…" : ""}</p>;
   }
   if (data.files.length === 0 && data.matches.length === 0) {
-    return <p className="m3-body-sm px-2 py-2 text-ink-faint">No match for “{query}”.</p>;
+    return <p className="px-2 py-1 text-(--ide-fg-faint)">Nothing found for “{query}”.</p>;
   }
   return (
     <div className="space-y-2">
       {data.files.length > 0 && (
         <div>
-          <p className="m3-label-sm px-2 py-1 font-bold tracking-wide text-ink-faint uppercase">
-            Files · {data.files.length}
+          <p className="flex h-6 items-center px-2 font-semibold">
+            Files{" "}
+            <span className="ml-1.5 font-normal text-(--ide-fg-faint)">{data.files.length}</span>
           </p>
           {data.files.map((path) => (
             <button
               key={path}
               onClick={() => onOpen(path)}
               title={path}
-              className={cn(
-                "m3-label-md flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-left font-mono hover:bg-white/6",
-                ignored.has(path) ? "text-ink-faint italic" : "text-ink-muted",
-              )}
+              className="flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left hover:bg-(--ide-hover)"
             >
-              <FileText size={16} className="shrink-0 opacity-60" />
-              <span className="truncate">{path}</span>
+              <FileIco path={path} />
+              <span
+                className="shrink-0"
+                style={{ color: ignored.has(path) ? "var(--ide-ignored)" : undefined }}
+              >
+                {path.split("/").pop()}
+              </span>
+              <span className="min-w-0 truncate text-(--ide-fg-faint)">
+                {path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ""}
+              </span>
             </button>
           ))}
         </div>
       )}
       {data.matches.length > 0 && (
         <div>
-          <p className="m3-label-sm px-2 py-1 font-bold tracking-wide text-ink-faint uppercase">
-            Matches · {data.matches.length}
+          <p className="flex h-6 items-center px-2 font-semibold">
+            Matches{" "}
+            <span className="ml-1.5 font-normal text-(--ide-fg-faint)">{data.matches.length}</span>
           </p>
           {data.matches.map((hit, i) => (
             <button
               key={`${hit.path}:${hit.line}:${i}`}
               onClick={() => onOpen(hit.path)}
               title={`${hit.path}:${hit.line}`}
-              className="block w-full cursor-pointer rounded-md px-2 py-1 text-left hover:bg-white/6"
+              className="block w-full cursor-pointer rounded-md px-2 py-1 text-left hover:bg-(--ide-hover)"
             >
-              <span className="m3-label-sm flex items-center gap-1.5 font-mono text-ink-faint">
-                <span className="truncate">{hit.path}</span>
-                <span className="shrink-0 text-primary">:{hit.line}</span>
+              <span className="flex items-center gap-1.5 text-(--ide-fg-muted)">
+                <FileIco path={hit.path} />
+                <span className="truncate">{hit.path.split("/").pop()}</span>
+                <span className="shrink-0 text-(--ide-fg-faint)">{hit.line}</span>
               </span>
-              <span className="m3-label-md block truncate font-mono text-ink-muted">
-                {hit.text.trim()}
-              </span>
+              <span className="ide-code block truncate pl-[22px]">{hit.text.trim()}</span>
             </button>
           ))}
         </div>
@@ -258,7 +276,7 @@ function MediaPane({ kind, src }: { kind: Exclude<PreviewKind, "text" | "image">
   if (kind === "pdf")
     return <iframe src={src} title="PDF preview" className="h-full w-full bg-white" />;
   return (
-    <div className="grid h-full place-items-center bg-base p-6">
+    <div className="grid h-full place-items-center bg-(--ide-island) p-6">
       {kind === "video" ? (
         <video src={src} controls className="max-h-full max-w-full rounded-xl" />
       ) : (
@@ -282,29 +300,25 @@ function FileView({
     return (
       <div className="grid h-full place-items-center p-6 text-center">
         <div>
-          <p className="text-sm font-semibold">No preview for this file type</p>
-          <p className="mt-1 text-xs text-ink-muted">
-            It's binary — open it from Finder or an IDE.
-          </p>
+          <p className="font-semibold">No preview for this file type</p>
+          <p className="mt-1 text-(--ide-fg-muted)">It's binary — open it from Finder or an IDE.</p>
         </div>
       </div>
     );
   }
   const lines = file.content.split("\n");
   return (
-    <div className="h-full overflow-auto bg-base font-mono m3-label-md leading-relaxed">
+    <div className="ide-code h-full overflow-auto bg-(--ide-island) py-1">
       {lines.map((line, i) => (
         <div key={i} className="flex">
-          <span className="w-12 shrink-0 border-r border-hairline px-1.5 text-right text-ink-faint select-none">
+          <span className="w-12 shrink-0 pr-3 text-right text-(--ide-line-no) select-none">
             {i + 1}
           </span>
-          <span className="min-w-0 flex-1 px-2 break-all whitespace-pre-wrap">{line}</span>
+          <span className="min-w-0 flex-1 pr-3 break-all whitespace-pre-wrap">{line}</span>
         </div>
       ))}
       {file.truncated && (
-        <p className="border-t border-hairline px-3 py-1.5 m3-label-sm text-warn">
-          File truncated at 1 MB.
-        </p>
+        <p className="bg-[#44321d] px-3 py-1.5 text-[#e8c48a]">File truncated at 1 MB.</p>
       )}
     </div>
   );
@@ -534,6 +548,23 @@ export function DiffTab({ project }: { project: Project }) {
       ),
     enabled: !!pathId && !!fileSelected,
   });
+
+  // Change bars for the open file: its diff against HEAD (same cache entry as
+  // its diff tab), or "everything is new" for a file git does not track yet.
+  const fileStatus = fileSelected ? statusMap.get(fileSelected) : undefined;
+  const { data: fileDiff } = useQuery({
+    queryKey: ["git-diff", project.id, pathId, fileSelected],
+    queryFn: () =>
+      api.get<{ patch: string }>(
+        `/api/projects/${project.id}/git/diff?pathId=${pathId}&file=${encodeURIComponent(fileSelected!)}`,
+      ),
+    enabled: !!pathId && !!fileSelected && !!fileStatus && !isUntracked(fileStatus),
+  });
+  const vcsMarks = useMemo(() => {
+    if (!fileStatus) return null;
+    if (isUntracked(fileStatus)) return "all" as const;
+    return fileDiff ? marksFromPatch(fileDiff.patch) : null;
+  }, [fileStatus, fileDiff]);
 
   const commitSel = selected?.type === "commit" ? selected : null;
   const { data: commitFilesData } = useQuery({
@@ -1151,6 +1182,7 @@ export function DiffTab({ project }: { project: Project }) {
                 onChange={onEditorChange}
                 onSave={() => commitEdit()}
                 onCursor={(line, col) => setCursor({ line, col })}
+                vcs={vcsMarks}
               />
             </Suspense>
           </div>
@@ -1200,7 +1232,7 @@ export function DiffTab({ project }: { project: Project }) {
             onClick={() => rollbackFiles([changeSelected])}
           />
         )}
-        <span className="ml-2 min-w-0 truncate text-(--ide-fg-muted)">
+        <span className="ml-2 max-w-[45%] min-w-0 truncate text-[12px] text-(--ide-fg-faint)">
           {/* Which turn last wrote this file — nothing shown when none did. */}
           <LedgerAttribution
             projectId={project.id}
@@ -1748,16 +1780,18 @@ export function DiffTab({ project }: { project: Project }) {
               </>
             )}
             <div className="ide-island relative flex min-w-0 flex-1 flex-col">
-              <EditorTabs
-                tabs={editorTabs}
-                active={activeKey}
-                onSelect={(key) => {
-                  const t = tabs.find((x) => tabKey(x) === key);
-                  if (t) setSelected(t);
-                }}
-                onClose={closeTab}
-                right={tabActions}
-              />
+              {editorTabs.length > 0 && (
+                <EditorTabs
+                  tabs={editorTabs}
+                  active={activeKey}
+                  onSelect={(key) => {
+                    const t = tabs.find((x) => tabKey(x) === key);
+                    if (t) setSelected(t);
+                  }}
+                  onClose={closeTab}
+                  right={tabActions}
+                />
+              )}
               <div className="min-h-0 flex-1">{editorBody}</div>
               {notice && (
                 <div className="pointer-events-none absolute right-4 bottom-4 z-20">
