@@ -12,7 +12,7 @@ const PROSE = [
   // Headings
   "[&_h1]:mt-6 [&_h1]:mb-3 [&_h1]:border-b [&_h1]:border-hairline [&_h1]:pb-2 [&_h1]:text-xl [&_h1]:font-semibold",
   "[&_h2]:mt-5 [&_h2]:mb-2 [&_h2]:border-b [&_h2]:border-hairline [&_h2]:pb-1.5 [&_h2]:text-lg [&_h2]:font-semibold",
-  "[&_h3]:mt-4 [&_h3]:mb-1.5 [&_h3]:text-base [&_h3]:font-semibold",
+  "[&_h3]:mt-4 [&_h3]:mb-1.5 [&_h3]:text-[15px] [&_h3]:font-semibold",
   "[&_h4]:mt-3 [&_h4]:mb-1 [&_h4]:text-sm [&_h4]:font-semibold",
   // Text blocks — first/last margins collapse so the prose sits flush in a card
   "[&_p]:my-2.5 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",

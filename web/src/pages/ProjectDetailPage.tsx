@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, ExternalLink, Pencil, Trash2 } from "@/components/ui/icons";
+import { ChevronRight, ExternalLink, FolderGit2, Info, Pencil, Trash2 } from "@/components/ui/icons";
 import type { ChatSession, EnvSet } from "@claude-station/shared";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { Tabs } from "@/components/ui/tabs";
 import { KeepAlive, useRetainedKeys, usePanelActive } from "@/components/KeepAlive";
 import { api } from "@/lib/api";
@@ -138,54 +138,61 @@ export function ProjectDetailPage({ projectId: id }: { projectId: string }) {
           <ChevronRight size={16} />
           <span className="text-ink">{project.name}</span>
         </div>
-        <div className="mb-3 flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <h1 className="m3-headline-sm truncate">{project.name}</h1>
-            {project.description && (
-              // The description is context for Claude, not for the human every
-              // visit — one clamped line, click to unfold when actually needed.
-              <p
-                onClick={() => setDescOpen((v) => !v)}
-                title={descOpen ? "Click to collapse" : "Click to expand"}
-                className={
-                  descOpen
-                    ? "mt-0.5 cursor-pointer text-sm text-ink-muted"
-                    : "mt-0.5 line-clamp-1 max-w-3xl cursor-pointer text-xs text-ink-faint"
-                }
-              >
-                {project.description}
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {project.paths.map((p) => {
-                const gh = githubLinks.find((g) => g.pathId === p.id)?.url;
-                return (
-                  <span key={p.id} className="flex items-center gap-1">
-                    <Badge tone={p.isDefault ? "accent" : "default"} title={p.path}>
-                      {p.label}
-                    </Badge>
-                    {gh && (
-                      <a
-                        href={gh}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={`Open ${p.label} on GitHub`}
-                        className="text-ink-faint hover:text-ink"
-                      >
-                        <ExternalLink size={16} />
-                      </a>
-                    )}
-                  </span>
-                );
-              })}
-            </div>
+            {/* Each repo as one quiet pill: folder glyph, label, and the GitHub
+                link inside it, all on one centred line. The default repo gets
+                the red dot. */}
+            {project.paths.map((p) => {
+              const gh = githubLinks.find((g) => g.pathId === p.id)?.url;
+              return (
+                <span
+                  key={p.id}
+                  title={p.path}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-pill bg-white/8 pr-1 pl-2.5 text-xs font-semibold text-ink"
+                >
+                  {p.isDefault ? (
+                    <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                  ) : (
+                    <FolderGit2 size={14} className="text-ink-muted" />
+                  )}
+                  <span className={gh ? "" : "pr-1.5"}>{p.label}</span>
+                  {gh && (
+                    <a
+                      href={gh}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`Open ${p.label} on GitHub`}
+                      className="grid size-5 place-items-center rounded-full text-ink-muted transition-colors hover:bg-white/10 hover:text-ink"
+                    >
+                      <ExternalLink size={13} />
+                    </a>
+                  )}
+                </span>
+              );
+            })}
           </div>
-          <div className="flex items-center gap-1">
+          <div className="segment shrink-0">
+            {project.description && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={descOpen}
+                title="What this project is — the description Claude gets"
+                className={cn(
+                  descOpen && "bg-inverse-surface text-on-inverse-surface hover:bg-inverse-hover",
+                )}
+                onClick={() => setDescOpen((v) => !v)}
+              >
+                <Info size={16} /> About
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={() => setEditOpen(true)}>
               <Pencil size={16} /> Edit
             </Button>
             <Button
-              size="icon"
+              size="sm"
               variant="ghost"
               aria-label="Delete project"
               title="Delete project"
@@ -196,6 +203,13 @@ export function ProjectDetailPage({ projectId: id }: { projectId: string }) {
             </Button>
           </div>
         </div>
+        {/* The description is context for Claude, not for you every visit —
+            hidden until "About" asks for it. */}
+        {descOpen && project.description && (
+          <p className="liquid mb-3 max-w-4xl rounded-xl px-4 py-3 text-sm whitespace-pre-wrap text-ink-muted">
+            {project.description}
+          </p>
+        )}
         <Tabs
           tabs={allTabs}
           value={tab}

@@ -19,10 +19,10 @@ interface Box {
 }
 
 /**
- * M3 tabs. The active tab is a tonal pill that *slides* to its new position
- * instead of the fill jumping between buttons — one indicator element measured
- * against the pressed tab. It's measured in 2D rather than as an underline
- * offset, so a tab strip that wraps onto a second row still animates correctly.
+ * Tabs in one card, the active one a white pill that *slides* to its new
+ * position instead of the fill jumping between buttons — one indicator element
+ * measured against the pressed tab, in 2D, so a tab strip that wraps onto a
+ * second row still animates correctly.
  */
 export function Tabs<T extends string>({
   tabs,
@@ -85,13 +85,12 @@ export function Tabs<T extends string>({
   }, [box, ready]);
 
   return (
-    <div ref={listRef} className={cn("relative flex flex-wrap gap-1", className)} role="tablist">
+    <div ref={listRef} className={cn("segment relative flex-wrap", className)} role="tablist">
       {box && (
         <span
           aria-hidden
           className={cn(
-            "pointer-events-none absolute top-0 left-0 rounded-pill",
-            "bg-inverse-surface shadow-e1",
+            "pointer-events-none absolute top-0 left-0 rounded-lg bg-inverse-surface shadow-e1",
             ready && "transition-all duration-300 ease-emphasized",
           )}
           style={{
@@ -112,10 +111,10 @@ export function Tabs<T extends string>({
             data-active={active}
             onClick={() => onChange(tab.value)}
             className={cn(
-              "state-layer relative cursor-pointer rounded-pill px-4 py-1.5",
-              "m3-label-lg font-semibold transition-colors duration-200 ease-emphasized",
-              tab.closable && "inline-flex items-center gap-1.5 pr-2.5",
-              active ? "text-on-inverse-surface" : "text-ink-muted hover:text-ink",
+              "relative h-8 cursor-pointer rounded-lg px-3.5 whitespace-nowrap",
+              "text-sm font-semibold transition-colors duration-200 ease-emphasized",
+              tab.closable && "inline-flex items-center gap-1 pr-2",
+              active ? "text-on-inverse-surface" : "text-ink-muted hover:bg-white/6 hover:text-ink",
             )}
           >
             {tab.label}
@@ -128,9 +127,9 @@ export function Tabs<T extends string>({
                   e.stopPropagation();
                   onClose(tab.value);
                 }}
-                className="grid size-5 place-items-center rounded-pill text-ink-faint transition-colors duration-150 hover:bg-white/10 hover:text-err"
+                className="grid size-4 place-items-center rounded-pill opacity-60 transition-[opacity,color] duration-150 hover:text-err hover:opacity-100"
               >
-                <X size={16} />
+                <X size={13} />
               </span>
             )}
           </button>

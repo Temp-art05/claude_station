@@ -1,49 +1,42 @@
-import { useEffect } from "react";
 import { NavLink, Outlet, useLocation, useMatch } from "react-router";
-import {
-  FolderKanban,
-  Ticket,
-  GitPullRequest,
-  Gauge,
-  BookOpen,
-  Brain,
-  Bot,
-  Workflow,
-  KeyRound,
-  Library,
-  Search,
-  Settings,
-  TerminalSquare,
-} from "@/components/ui/icons";
+import { KeyRound, Search, Settings, TerminalSquare } from "@/components/ui/icons";
 import type { Project } from "@claude-station/shared";
 import { cn } from "@/lib/utils";
-import { globalKey, useUiState } from "@/lib/uiStore";
 import { useScrollMemory } from "@/lib/useScrollMemory";
 import { useProjects } from "@/features/projects/hooks";
 import { ProjectDetailPage } from "@/pages/ProjectDetailPage";
 import { KeepAlive, useRetainedKeys } from "./KeepAlive";
 import { TokenGate } from "./TokenGate";
 
-const NAV = [
-  { to: "/projects", label: "Projects", icon: FolderKanban },
-  { to: "/jira", label: "Jira", icon: Ticket },
-  { to: "/github", label: "GitHub", icon: GitPullRequest },
-  { to: "/insights", label: "Insights", icon: Gauge },
-  { to: "/knowledge", label: "Knowledge", icon: BookOpen },
-  { to: "/memory", label: "Memory", icon: Brain },
-  { to: "/agents", label: "Agents", icon: Bot },
-  { to: "/packs", label: "Packs", icon: Library },
-  { to: "/workflows", label: "Workflows", icon: Workflow },
-  { to: "/env", label: "Env", icon: KeyRound },
-  { to: "/search", label: "Search", icon: Search },
-  { to: "/settings", label: "Settings", icon: Settings },
-];
+interface NavItem {
+  to: string;
+  label: string;
+  icon: typeof Settings;
+}
 
-/** Nav is grouped so the daily surfaces sit apart from the configuration ones. */
-const GROUPS: { label?: string; items: typeof NAV }[] = [
-  { items: NAV.slice(0, 4) },
-  { label: "Library", items: NAV.slice(4, 9) },
-  { label: "Setup", items: NAV.slice(9) },
+/**
+ * Top bar: the daily surfaces, then the library, as text links. Search,
+ * Env and Settings sit on the right as the search field and two icon buttons.
+ */
+const GROUPS: Omit<NavItem, "icon">[][] = [
+  [
+    { to: "/projects", label: "Projects" },
+    { to: "/jira", label: "Jira" },
+    { to: "/github", label: "GitHub" },
+    { to: "/insights", label: "Insights" },
+  ],
+  [
+    { to: "/knowledge", label: "Knowledge" },
+    { to: "/memory", label: "Memory" },
+    { to: "/agents", label: "Agents" },
+    { to: "/packs", label: "Packs" },
+    { to: "/workflows", label: "Workflows" },
+  ],
+];
+const SEARCH = "/search";
+const UTILITIES: NavItem[] = [
+  { to: "/env", label: "Env", icon: KeyRound },
+  { to: "/settings", label: "Settings", icon: Settings },
 ];
 
 export function AppShell() {
@@ -57,17 +50,9 @@ export function AppShell() {
   const projectId = useMatch("/projects/:id")?.params.id ?? null;
   const retained = useRetainedKeys(projectId, Infinity);
 
-  // Sidebar "Projects" returns you to the project you were working in, the same
-  // way GitHub returns you to the repo and PR you had open. The list is still
-  // reachable from the breadcrumb inside a project — leaving your work to go
-  // pick it out of a grid again is the thing that made this feel broken.
+  // "Projects" in the top bar always opens the list. Projects you opened stay
+  // mounted (KeepAlive below), so going back to one keeps its terminals.
   const { data: projects = [] } = useProjects();
-  const [rememberedId, remember] = useUiState<string | null>(globalKey("lastProject"), null);
-  useEffect(() => {
-    if (projectId && projectId !== rememberedId) remember(projectId);
-  }, [projectId, rememberedId, remember]);
-  // Validated: the remembered project may have been deleted since.
-  const lastProject = projects.some((p) => p.id === rememberedId) ? rememberedId : null;
 
   // A project deleted while open leaves a retained id behind — drop it so no
   // hidden page keeps rendering against data that no longer exists.
@@ -75,67 +60,82 @@ export function AppShell() {
     .map((id) => projects.find((p) => p.id === id))
     .filter((p): p is Project => p !== undefined);
 
+  const isActive = (to: string) => pathname === to || pathname.startsWith(`${to}/`);
+
   return (
-    <div className="flex h-full gap-2 p-2">
-      {/* M3 navigation drawer: 28px shape, tonal pill on the selected item. */}
-      <aside className="liquid flex w-60 shrink-0 flex-col rounded-2xl">
-        <div className="flex items-center gap-3 px-4 py-4">
-          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary text-on-primary shadow-e2">
-            <TerminalSquare size={24} fill={1} />
-          </div>
-          <div className="min-w-0">
-            <p className="m3-title-lg truncate">Claude Station</p>
-            <p className="m3-label-sm truncate font-medium text-ink-faint">local workspace</p>
-          </div>
-        </div>
-
-        <nav className="flex flex-col px-2.5">
-          {GROUPS.map((group, i) => (
-            <div
-              key={group.label ?? i}
-              // A hairline separates each group; the first sits under the brand.
-              className="flex flex-col gap-0.5 border-t border-hairline pt-3 pb-1 first:border-t-0"
-            >
-              {group.label && (
-                <p className="m3-label-sm px-3.5 pb-2 font-bold tracking-[0.14em] text-ink-faint uppercase">
-                  {group.label}
-                </p>
-              )}
-              {group.items.map(({ to, label, icon: Icon }) => {
-                // `to` stays the section root for highlighting; the click can go
-                // deeper — Projects returns you to the project you were in.
-                const active = pathname === to || pathname.startsWith(`${to}/`);
-                return (
-                  <NavLink
-                    key={to}
-                    to={to === "/projects" && lastProject ? `/projects/${lastProject}` : to}
-                    className={cn(
-                      "state-layer m3-label-lg group flex h-11 items-center gap-3 rounded-pill px-3.5 font-semibold",
-                      "transition-[background-color,color] duration-200 ease-emphasized",
-                      active
-                        ? "bg-inverse-surface text-on-inverse-surface"
-                        : "text-ink-muted hover:text-ink",
-                    )}
-                  >
-                    {/* FILL is a live axis on Material Symbols, so the selected
-                        item's glyph fills in rather than being a second asset. */}
-                    <Icon size={20} fill={active ? 1 : 0} />
-                    {label}
-                  </NavLink>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="mt-auto px-4 py-4">
-          <span className="m3-label-sm inline-flex rounded-pill bg-white/5 px-2.5 py-1 font-medium text-ink-faint">
-            v0.1.0 · 127.0.0.1
+    <div className="flex h-full flex-col">
+      <header className="flex h-15 shrink-0 items-center gap-4 border-b border-hairline px-5 2xl:gap-6">
+        <NavLink to="/projects" className="flex shrink-0 items-center gap-2.5">
+          {/* The terminal mark on the primary tile — same tile as favicon.svg. */}
+          <span className="grid size-7 place-items-center rounded-lg bg-primary text-on-primary">
+            <TerminalSquare size={18} fill={1} />
           </span>
-        </div>
-      </aside>
+          <span className="font-display text-[15px] font-bold tracking-tight">Claude Station</span>
+        </NavLink>
 
-      <main ref={mainRef} className="liquid-flat min-w-0 flex-1 overflow-y-auto rounded-2xl">
+        <div className="min-w-0 flex-1">
+          <nav className="segment no-scrollbar overflow-x-auto">
+            {GROUPS.map((group, i) => (
+              <div
+                key={i}
+                className="flex items-center gap-1 border-l border-hairline-strong pl-1 first:border-l-0 first:pl-0"
+              >
+                {group.map(({ to, label }) => {
+                  const active = isActive(to);
+                  return (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      className={cn(
+                        "flex h-8 items-center rounded-lg px-2 text-sm font-semibold whitespace-nowrap 2xl:px-3",
+                        "transition-colors duration-150 ease-standard",
+                        active
+                          ? "bg-inverse-surface text-on-inverse-surface shadow-e1"
+                          : "text-ink-muted hover:bg-white/8 hover:text-ink",
+                      )}
+                    >
+                      {label}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <NavLink
+            to={SEARCH}
+            className={cn(
+              "flex h-9 w-40 items-center 2xl:w-60 justify-between rounded-pill bg-surface-container-high px-3.5",
+              "text-xs font-medium transition-colors duration-150 hover:bg-surface-container-highest",
+              isActive(SEARCH) ? "text-ink ring-2 ring-white/70" : "text-ink-muted",
+            )}
+          >
+            <span className="2xl:hidden">Search</span>
+            <span className="hidden 2xl:inline">Search everything</span>
+            <Search size={16} />
+          </NavLink>
+          {UTILITIES.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              title={label}
+              aria-label={label}
+              className={cn(
+                "grid size-8 place-items-center rounded-pill transition-colors duration-150",
+                isActive(to)
+                  ? "bg-inverse-surface text-on-inverse-surface"
+                  : "text-ink-muted hover:bg-white/8 hover:text-ink",
+              )}
+            >
+              <Icon size={18} fill={isActive(to) ? 1 : 0} />
+            </NavLink>
+          ))}
+        </div>
+      </header>
+
+      <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
         <TokenGate>
           {/* Project pages live here, not in the outlet, so leaving for GitHub
               or Jira hides them instead of tearing down their terminals. Every

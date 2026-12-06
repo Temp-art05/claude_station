@@ -143,36 +143,38 @@ export function TerminalsTab({ project, envSets, kind = "shell" }: Props) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          {live.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setActiveId(t.id)}
-              className={cn(
-                "state-layer m3-label-md group flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-pill px-3 font-semibold",
-                "transition-[background-color,color] duration-200 ease-emphasized",
-                activeId === t.id
-                  ? "bg-inverse-surface text-on-inverse-surface"
-                  : "text-ink-muted hover:text-ink",
-              )}
-            >
-              <span
+        <div className="min-w-0 flex-1">
+          <div className={cn("segment overflow-x-auto", live.length === 0 && "hidden")}>
+            {live.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setActiveId(t.id)}
                 className={cn(
-                  "size-1.5 rounded-full",
-                  t.status === "running" ? "bg-ok" : "bg-ink-faint",
+                  "m3-label-md group flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 font-semibold",
+                  "transition-[background-color,color] duration-200 ease-emphasized",
+                  activeId === t.id
+                    ? "bg-inverse-surface text-on-inverse-surface"
+                    : "text-ink-muted hover:bg-white/8 hover:text-ink",
                 )}
-              />
-              {t.title}
-              <X
-                size={16}
-                className="-mr-1 opacity-0 transition-opacity duration-150 group-hover:opacity-60 hover:opacity-100"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  kill.mutate(t.id);
-                }}
-              />
-            </button>
-          ))}
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    t.status === "running" ? "bg-ok" : "bg-ink-faint",
+                  )}
+                />
+                {t.title}
+                <X
+                  size={16}
+                  className="-mr-1 opacity-40 transition-opacity duration-150 group-hover:opacity-70 hover:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    kill.mutate(t.id);
+                  }}
+                />
+              </button>
+            ))}
+          </div>
           {isLoading && <span className="m3-body-sm text-ink-muted">Loading…</span>}
         </div>
 
@@ -191,52 +193,62 @@ export function TerminalsTab({ project, envSets, kind = "shell" }: Props) {
             ...envSets.map((s) => ({ value: s.id, label: s.name })),
           ]}
         />
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => updateSettings.mutate({ "terminal.tmux": !tmuxMode })}
-          disabled={updateSettings.isPending || !settings}
-          title={
-            tmuxMode
-              ? "tmux mode: a session survives a reload and can be handed to a real terminal window. The cost is a full-screen repaint after every burst of output, which is what makes a fast scroll feel less smooth than a terminal. Click to turn off — affects terminals you open from now on."
-              : "Direct mode: the PTY is wired straight to the tab, so output is as smooth as the browser can draw it. No handing a session to a real terminal, and a reload asks the program to redraw rather than restoring a held screen. Click to turn on tmux — affects terminals you open from now on."
-          }
-        >
-          {tmuxMode ? <ToggleOn size={16} /> : <ToggleOff size={16} />} tmux
-        </Button>
-        <Button
-          size="sm"
-          variant={historyOpen ? "secondary" : "ghost"}
-          onClick={() => setHistoryOpen(!historyOpen)}
-          title="Sessions you closed — continue one, or delete it for good"
-        >
-          <History size={16} /> History
-        </Button>
-        {/* Only a session that really is inside tmux can be handed over — which is
+        {/* View toggles and per-session tools share one card; a toggle that is
+            on shows as the white "selected" pill. */}
+        <div className="segment">
+          <Button
+            size="sm"
+            variant="ghost"
+            className={cn(
+              tmuxMode && "bg-inverse-surface text-on-inverse-surface hover:bg-inverse-hover",
+            )}
+            onClick={() => updateSettings.mutate({ "terminal.tmux": !tmuxMode })}
+            disabled={updateSettings.isPending || !settings}
+            title={
+              tmuxMode
+                ? "tmux mode: a session survives a reload and can be handed to a real terminal window. The cost is a full-screen repaint after every burst of output, which is what makes a fast scroll feel less smooth than a terminal. Click to turn off — affects terminals you open from now on."
+                : "Direct mode: the PTY is wired straight to the tab, so output is as smooth as the browser can draw it. No handing a session to a real terminal, and a reload asks the program to redraw rather than restoring a held screen. Click to turn on tmux — affects terminals you open from now on."
+            }
+          >
+            {tmuxMode ? <ToggleOn size={16} /> : <ToggleOff size={16} />} tmux
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className={cn(
+              historyOpen && "bg-inverse-surface text-on-inverse-surface hover:bg-inverse-hover",
+            )}
+            onClick={() => setHistoryOpen(!historyOpen)}
+            title="Sessions you closed — continue one, or delete it for good"
+          >
+            <History size={16} /> History
+          </Button>
+          {/* Only a session that really is inside tmux can be handed over — which is
             not the same as the setting: rows created while it was on keep working. */}
-        {active?.status === "running" && active.tmuxAlive && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => handoff.mutate(active.id)}
-            disabled={handoff.isPending}
-            title={`Attach this session in a real terminal window and let go of it here — same process, ${
-              kind === "claude" ? "same conversation" : "same shell"
-            }`}
-          >
-            <ExternalLink size={16} /> Open in Terminal
-          </Button>
-        )}
-        {active && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setDiagnosticsFor(active.id)}
-            title="Everything needed to say why this tab did not start"
-          >
-            <ShieldQuestionMark size={16} />
-          </Button>
-        )}
+          {active?.status === "running" && active.tmuxAlive && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => handoff.mutate(active.id)}
+              disabled={handoff.isPending}
+              title={`Attach this session in a real terminal window and let go of it here — same process, ${
+                kind === "claude" ? "same conversation" : "same shell"
+              }`}
+            >
+              <ExternalLink size={16} /> Open in Terminal
+            </Button>
+          )}
+          {active && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setDiagnosticsFor(active.id)}
+              title="Everything needed to say why this tab did not start"
+            >
+              <ShieldQuestionMark size={16} />
+            </Button>
+          )}
+        </div>
         <Button
           size="sm"
           onClick={() =>

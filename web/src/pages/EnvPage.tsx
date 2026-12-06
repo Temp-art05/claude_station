@@ -374,7 +374,7 @@ export function EnvPage() {
                 {set.description && <p className="mt-1 m3-body-sm text-white">{set.description}</p>}
                 <div className="mt-1.5 line-clamp-2 font-mono m3-label-md leading-5 text-white">
                   {set.vars.map((v) => (
-                    <span key={v.id} className="mr-3">
+                    <span key={v.id} className="mr-3 inline-block max-w-full truncate align-bottom">
                       {v.key}={v.isSecret ? "••••••" : v.value || "″″"}
                     </span>
                   ))}

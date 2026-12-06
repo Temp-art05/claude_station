@@ -14,7 +14,7 @@ import { normalizeGithubRepo } from "@claude-station/shared";
 import { useConfirm } from "@/components/ui/confirm";
 import { Select } from "@/components/ui/select";
 import { Badge, Card } from "@/components/ui/card";
-import { FilterChip } from "@/components/ui/chip";
+import { ChipGroup, FilterChip } from "@/components/ui/chip";
 import { EmptyState, PageHeader } from "@/components/ui/page-header";
 import { Button, IconButton } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -317,7 +317,7 @@ export function GitHubPage() {
 
       {tab === "pulls" && selectedPr === null && enabled && (
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
+          <ChipGroup>
             {PR_STATES.map((s) => (
               <FilterChip
                 key={s.value}
@@ -327,7 +327,7 @@ export function GitHubPage() {
                 {s.label}
               </FilterChip>
             ))}
-          </div>
+          </ChipGroup>
           <div className="relative min-w-[12rem] flex-1">
             <SearchIcon size={16} className="absolute top-2 left-2.5 text-ink-faint" />
             <Input

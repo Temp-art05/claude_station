@@ -44,17 +44,22 @@ export function AgentsPage() {
         supporting="Scoped helpers the main session delegates to. Each one gets its own prompt, tool allowlist and model — so a build fixer can run gradle without ever touching Jira."
         actions={
           <>
-            <Button variant="ghost" onClick={() => fileRef.current?.click()}>
-              <Upload size={18} /> Import .md
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => dirRef.current?.click()}
-              disabled={importAgentFolder.isPending}
-              title="A folder with one agent .md plus companion files the agent can read"
-            >
-              <FolderUp size={18} /> {importAgentFolder.isPending ? "Importing…" : "Import folder"}
-            </Button>
+            {/* The two imports are one family: they share a card. */}
+            <div className="segment">
+              <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>
+                <Upload size={16} /> Import .md
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => dirRef.current?.click()}
+                disabled={importAgentFolder.isPending}
+                title="A folder with one agent .md plus companion files the agent can read"
+              >
+                <FolderUp size={16} />{" "}
+                {importAgentFolder.isPending ? "Importing…" : "Import folder"}
+              </Button>
+            </div>
             <Button variant="primary" onClick={() => setCreating({} as AgentInput)}>
               <Plus size={18} /> New agent
             </Button>

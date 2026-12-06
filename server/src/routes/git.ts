@@ -61,6 +61,17 @@ const MIME: Record<string, string> = {
   ico: "image/x-icon",
   svg: "image/svg+xml",
   pdf: "application/pdf",
+  // Played in the Diff preview with <video>/<audio>, which need the real type.
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  m4a: "audio/mp4",
+  aac: "audio/aac",
+  ogg: "audio/ogg",
+  flac: "audio/flac",
 };
 
 function contentTypeFor(file: string): string {
@@ -119,13 +130,15 @@ export function gitRoutes(app: FastifyInstance): void {
     assertPathAllowed(`${cwd}/${q.file}`, id);
     const buf = readTreeFileRaw(cwd, q.file, q.rev);
     if (!buf) return reply.code(404).send({ error: `No ${q.rev} version of ${q.file}` });
-    return reply
-      .type(contentTypeFor(q.file))
-      .header("Content-Length", String(buf.byteLength))
-      // The worktree copy changes under us constantly; a cached image would show
-      // the version from before the last edit.
-      .header("Cache-Control", "no-store")
-      .send(buf);
+    return (
+      reply
+        .type(contentTypeFor(q.file))
+        .header("Content-Length", String(buf.byteLength))
+        // The worktree copy changes under us constantly; a cached image would show
+        // the version from before the last edit.
+        .header("Cache-Control", "no-store")
+        .send(buf)
+    );
   });
 
   /** Filenames and file contents in one call — see `searchRepo`. */
@@ -203,7 +216,10 @@ export function gitRoutes(app: FastifyInstance): void {
       commits.map((c) => c.hash),
     );
     return {
-      commits: commits.map((commit) => ({ ...commit, checkpoint: checkpoints[commit.hash] ?? null })),
+      commits: commits.map((commit) => ({
+        ...commit,
+        checkpoint: checkpoints[commit.hash] ?? null,
+      })),
     };
   });
 
@@ -271,18 +287,42 @@ export function gitRoutes(app: FastifyInstance): void {
     };
     let output = "";
     switch (body.op) {
-      case "checkout": output = checkout(cwd, need(body.branch)); break;
-      case "create-branch": output = checkout(cwd, need(body.branch), true); break;
-      case "delete-branch": output = deleteBranch(cwd, need(body.branch), body.force); break;
-      case "fetch": output = fetchAll(cwd); break;
-      case "pull": output = pull(cwd, false); break;
-      case "pull-rebase": output = pull(cwd, true); break;
-      case "push": output = push(cwd); break;
-      case "merge": output = merge(cwd, need(body.branch), false); break;
-      case "merge-squash": output = merge(cwd, need(body.branch), true); break;
-      case "rebase": output = rebase(cwd, need(body.branch)); break;
-      case "abort": output = abortInProgress(cwd); break;
-      case "remove-worktree": output = releaseWorktree(cwd, body.worktreePath, body.force); break;
+      case "checkout":
+        output = checkout(cwd, need(body.branch));
+        break;
+      case "create-branch":
+        output = checkout(cwd, need(body.branch), true);
+        break;
+      case "delete-branch":
+        output = deleteBranch(cwd, need(body.branch), body.force);
+        break;
+      case "fetch":
+        output = fetchAll(cwd);
+        break;
+      case "pull":
+        output = pull(cwd, false);
+        break;
+      case "pull-rebase":
+        output = pull(cwd, true);
+        break;
+      case "push":
+        output = push(cwd);
+        break;
+      case "merge":
+        output = merge(cwd, need(body.branch), false);
+        break;
+      case "merge-squash":
+        output = merge(cwd, need(body.branch), true);
+        break;
+      case "rebase":
+        output = rebase(cwd, need(body.branch));
+        break;
+      case "abort":
+        output = abortInProgress(cwd);
+        break;
+      case "remove-worktree":
+        output = releaseWorktree(cwd, body.worktreePath, body.force);
+        break;
     }
     db.insert(schema.workHistory)
       .values({
@@ -415,10 +455,7 @@ export function gitRoutes(app: FastifyInstance): void {
       .select()
       .from(schema.gitChangelists)
       .where(
-        and(
-          eq(schema.gitChangelists.projectId, id),
-          eq(schema.gitChangelists.pathId, q.pathId),
-        ),
+        and(eq(schema.gitChangelists.projectId, id), eq(schema.gitChangelists.pathId, q.pathId)),
       )
       .all();
     if (lists.length === 0) return { changelists: [] };

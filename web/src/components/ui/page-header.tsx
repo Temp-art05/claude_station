@@ -18,20 +18,17 @@ interface PageHeaderProps {
  * `<h1 className="text-lg font-semibold">`, which is why they all drifted: this
  * is one M3 headline, one supporting line, one action slot.
  */
-export function PageHeader({ title, supporting, icon: Icon, actions, className }: PageHeaderProps) {
+export function PageHeader({ title, supporting, actions, className }: PageHeaderProps) {
   return (
     // With no supporting line the title is a single row, so top-aligning it
     // against a 44px glyph tile left it sitting low — centre it instead.
     <div
-      className={cn("mb-5 flex gap-3.5", supporting ? "items-start" : "items-center", className)}
+      className={cn("mb-5 flex gap-2.5", supporting ? "items-start" : "items-center", className)}
     >
-      {Icon && (
-        <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary-container/55 text-on-primary-container">
-          <Icon size={22} fill={1} />
-        </div>
-      )}
+      {/* `icon` is still accepted, but the title stands alone like the
+          reference's "Main Dashboard": plain, bold, no tile beside it. */}
       <div className="min-w-0 flex-1">
-        <h1 className="m3-headline-sm truncate">{title}</h1>
+        <h1 className="truncate font-display text-2xl leading-8 font-bold">{title}</h1>
         {supporting && <p className="m3-body-sm mt-1 text-ink-muted">{supporting}</p>}
       </div>
       {actions && (
@@ -63,18 +60,18 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "liquid flex flex-col items-center rounded-xl px-6 py-12 text-center",
+        "liquid flex flex-col items-center rounded-xl px-6 py-10 text-center",
         className,
       )}
     >
       {Icon && (
-        <div className="mb-4 grid size-14 place-items-center rounded-xl bg-secondary-container text-on-secondary-container">
-          <Icon size={28} fill={1} />
+        <div className="mb-3 grid size-10 place-items-center rounded-xl bg-primary/12 text-primary">
+          <Icon size={20} fill={1} />
         </div>
       )}
       <p className="m3-title-md">{title}</p>
-      {children && <div className="m3-body-md mt-1.5 max-w-md text-ink-muted">{children}</div>}
-      {action && <div className="mt-5">{action}</div>}
+      {children && <div className="m3-body-sm mt-1 max-w-md text-ink-muted">{children}</div>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

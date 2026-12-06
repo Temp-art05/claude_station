@@ -1,6 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen } from "@/components/ui/icons";
+import { ChevronDown, ChevronRight, Folder, FolderOpen } from "@/components/ui/icons";
 import { cn } from "@/lib/utils";
+import { fileKind, isHiddenPath } from "./fileKinds";
+
+/**
+ * Git status, reduced to the one letter a person reads: Modified, Added,
+ * Untracked (new), Deleted, Renamed. Porcelain gives two columns ("MM", " M",
+ * "??"); the first non-blank one is the story.
+ */
+type StatusLetter = "M" | "A" | "U" | "D" | "R";
+function statusLetter(raw: string): StatusLetter | null {
+  const c = raw.replace(/ /g, "")[0];
+  if (!c) return null;
+  if (c === "?") return "U";
+  if (c === "M" || c === "A" || c === "D" || c === "R") return c;
+  return "M";
+}
+const STATUS_STYLE: Record<StatusLetter, { text: string; dot: string; title: string }> = {
+  M: { text: "text-warn", dot: "bg-warn", title: "Modified" },
+  A: { text: "text-ok", dot: "bg-ok", title: "Added" },
+  U: { text: "text-ok", dot: "bg-ok", title: "New, not tracked yet" },
+  D: { text: "text-err", dot: "bg-err", title: "Deleted" },
+  R: { text: "text-info", dot: "bg-info", title: "Renamed" },
+};
+/** A folder shows its most serious change: a deletion outranks a new file outranks an edit. */
+const SEVERITY: StatusLetter[] = ["D", "U", "A", "R", "M"];
 
 interface DirNode {
   name: string;
@@ -31,8 +55,8 @@ function buildTree(paths: string[]): DirNode {
 interface Props {
   files: string[];
   selected: string | null;
-  /** Paths with local modifications get the accent tint, like Android Studio. */
-  changed?: Set<string>;
+  /** Paths with local changes → their porcelain status ("M", "??", "D"…). */
+  statuses?: Map<string, string>;
   /**
    * Paths git is ignoring. They are listed — `.env` is a file people come here to
    * read — but dimmed, so nobody mistakes one for something the repo tracks.
@@ -47,7 +71,7 @@ interface Props {
 const EMPTY_OVERRIDES: Map<string, boolean> = new Map();
 
 /** Lazy project tree: children render only when a directory is expanded. */
-export function FileTree({ files, selected, changed, ignored, onOpen, reveal }: Props) {
+export function FileTree({ files, selected, statuses, ignored, onOpen, reveal }: Props) {
   const root = useMemo(() => buildTree(files), [files]);
   const revealRef = useRef<HTMLButtonElement | null>(null);
 
@@ -90,15 +114,21 @@ export function FileTree({ files, selected, changed, ignored, onOpen, reveal }: 
     return () => clearTimeout(t);
   }, [reveal]);
 
-  // A directory containing any changed file gets a dot so edits stay findable.
+  // A directory containing changes gets a dot in its most serious change's colour.
   const changedDirs = useMemo(() => {
-    const dirs = new Set<string>();
-    for (const p of changed ?? []) {
+    const dirs = new Map<string, StatusLetter>();
+    for (const [p, raw] of statuses ?? []) {
+      const letter = statusLetter(raw);
+      if (!letter) continue;
       const parts = p.split("/");
-      for (let i = 1; i < parts.length; i += 1) dirs.add(parts.slice(0, i).join("/"));
+      for (let i = 1; i < parts.length; i += 1) {
+        const dir = parts.slice(0, i).join("/");
+        const prev = dirs.get(dir);
+        if (!prev || SEVERITY.indexOf(letter) < SEVERITY.indexOf(prev)) dirs.set(dir, letter);
+      }
     }
     return dirs;
-  }, [changed]);
+  }, [statuses]);
 
   const renderDir = (node: DirNode, depth: number) => {
     const dirs = [...node.dirs.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -111,17 +141,30 @@ export function FileTree({ files, selected, changed, ignored, onOpen, reveal }: 
               <button
                 onClick={() => toggle(dir.path)}
                 style={{ paddingLeft: depth * 14 + 6 }}
-                className="flex w-full cursor-pointer items-center gap-1 rounded-md py-0.5 pr-2 text-left text-xs text-ink-muted hover:bg-white/6 hover:text-ink"
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-1 rounded-md py-0.5 pr-2 text-left text-xs hover:bg-white/6",
+                  dir.name.startsWith(".") ? "text-ink-faint" : "text-ink",
+                )}
               >
-                {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 {isOpen ? (
-                  <FolderOpen size={16} className="shrink-0 text-accent/70" />
+                  <ChevronDown size={16} className="shrink-0 text-ink-faint" />
                 ) : (
-                  <Folder size={16} className="shrink-0 text-accent/70" />
+                  <ChevronRight size={16} className="shrink-0 text-ink-faint" />
+                )}
+                {isOpen ? (
+                  <FolderOpen size={16} fill={1} className="shrink-0 text-tertiary" />
+                ) : (
+                  <Folder size={16} fill={1} className="shrink-0 text-tertiary/85" />
                 )}
                 <span className="truncate">{dir.name}</span>
                 {changedDirs.has(dir.path) && (
-                  <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+                  <span
+                    title={STATUS_STYLE[changedDirs.get(dir.path)!].title + " inside"}
+                    className={cn(
+                      "ml-auto size-1.5 shrink-0 rounded-full",
+                      STATUS_STYLE[changedDirs.get(dir.path)!].dot,
+                    )}
+                  />
                 )}
               </button>
               {isOpen && renderDir(dir, depth + 1)}
@@ -131,29 +174,56 @@ export function FileTree({ files, selected, changed, ignored, onOpen, reveal }: 
         {node.files
           .slice()
           .sort((a, b) => a.name.localeCompare(b.name))
-          .map((file) => (
-            <button
-              key={file.path}
-              ref={reveal && file.path === reveal.path ? revealRef : undefined}
-              onClick={() => onOpen(file.path)}
-              style={{ paddingLeft: depth * 14 + 6 + 12 }}
-              title={ignored?.has(file.path) ? `${file.path} — ignored by git` : file.path}
-              className={cn(
-                "flex w-full cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 text-left font-mono m3-label-sm",
-                selected === file.path
-                  ? "bg-secondary-container text-on-secondary-container"
-                  : "hover:bg-white/6",
-                changed?.has(file.path)
-                  ? "text-warn"
-                  : ignored?.has(file.path)
-                    ? "text-ink-faint italic"
-                    : "text-ink-muted",
-              )}
-            >
-              <FileText size={16} className="shrink-0 opacity-60" />
-              <span className="truncate">{file.name}</span>
-            </button>
-          ))}
+          .map((file) => {
+            const kind = fileKind(file.path);
+            const KindIcon = kind.icon;
+            const letter = statuses?.has(file.path) ? statusLetter(statuses.get(file.path)!) : null;
+            const isIgnored = ignored?.has(file.path) ?? false;
+            const hidden = isHiddenPath(file.path);
+            return (
+              <button
+                key={file.path}
+                ref={reveal && file.path === reveal.path ? revealRef : undefined}
+                onClick={() => onOpen(file.path)}
+                style={{ paddingLeft: depth * 14 + 6 + 12 }}
+                title={
+                  file.path +
+                  (letter ? ` — ${STATUS_STYLE[letter].title.toLowerCase()}` : "") +
+                  (isIgnored ? " — ignored by git" : "")
+                }
+                className={cn(
+                  "flex w-full cursor-pointer items-center gap-1.5 rounded-md py-0.5 pr-2 text-left font-mono m3-label-sm",
+                  selected === file.path
+                    ? "bg-secondary-container text-on-secondary-container"
+                    : "hover:bg-white/6",
+                  letter
+                    ? STATUS_STYLE[letter].text
+                    : isIgnored
+                      ? "text-ink-faint italic"
+                      : hidden
+                        ? "text-ink-faint"
+                        : "text-ink",
+                  letter === "D" && "line-through decoration-err/60",
+                )}
+              >
+                <KindIcon
+                  size={15}
+                  fill={1}
+                  className={cn(
+                    "shrink-0",
+                    kind.tone,
+                    (isIgnored || hidden) && !letter && "opacity-55",
+                  )}
+                />
+                <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                {letter && (
+                  <span className={cn("shrink-0 font-bold", STATUS_STYLE[letter].text)}>
+                    {letter}
+                  </span>
+                )}
+              </button>
+            );
+          })}
       </>
     );
   };

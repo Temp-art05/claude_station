@@ -60,6 +60,7 @@ export const Upload = glyph("upload");
 export const Import = glyph("input");
 export const Paperclip = glyph("attach_file");
 export const Eye = glyph("visibility");
+export const EyeOff = glyph("visibility_off");
 export const Pin = glyph("keep");
 export const PinOff = glyph("keep_off");
 export const LocateFixed = glyph("my_location");
@@ -75,6 +76,7 @@ export const Columns2 = glyph("splitscreen_left");
 export const CircleAlert = glyph("error");
 export const CircleCheck = glyph("check_circle");
 export const TriangleAlert = glyph("warning");
+export const Info = glyph("info");
 export const ShieldQuestionMark = glyph("shield_question");
 
 /* ---- Arrows & chevrons ---- */
