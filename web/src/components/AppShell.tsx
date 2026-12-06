@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { NavLink, Outlet, useLocation, useMatch } from "react-router";
 import { KeyRound, Search, Settings, TerminalSquare } from "@/components/ui/icons";
 import type { Project } from "@claude-station/shared";
+import { globalKey, useUiState } from "@/lib/uiStore";
 import { cn } from "@/lib/utils";
 import { useScrollMemory } from "@/lib/useScrollMemory";
 import { useProjects } from "@/features/projects/hooks";
@@ -50,9 +52,24 @@ export function AppShell() {
   const projectId = useMatch("/projects/:id")?.params.id ?? null;
   const retained = useRetainedKeys(projectId, Infinity);
 
-  // "Projects" in the top bar always opens the list. Projects you opened stay
-  // mounted (KeepAlive below), so going back to one keeps its terminals.
+  /*
+   * "Projects" in the top bar behaves like every other tab: coming from
+   * elsewhere it returns to where you left that section — the list, or the
+   * project you were in. Clicked while already inside a project, it goes up
+   * to the list. Projects you opened stay mounted (KeepAlive below), so going
+   * back to one keeps its terminals.
+   */
   const { data: projects = [] } = useProjects();
+  const inProjects = pathname === "/projects" || pathname.startsWith("/projects/");
+  const [lastSpot, setLastSpot] = useUiState<string | null>(globalKey("lastProjectsSpot"), null);
+  useEffect(() => {
+    if (!inProjects) return;
+    const spot = projectId ?? null; // null = the list
+    if (spot !== lastSpot) setLastSpot(spot);
+  }, [inProjects, projectId, lastSpot, setLastSpot]);
+  // Validated: the project may have been deleted since.
+  const resumeProject = lastSpot && projects.some((p) => p.id === lastSpot) ? lastSpot : null;
+  const projectsTarget = !inProjects && resumeProject ? `/projects/${resumeProject}` : "/projects";
 
   // A project deleted while open leaves a retained id behind — drop it so no
   // hidden page keeps rendering against data that no longer exists.
@@ -85,7 +102,7 @@ export function AppShell() {
                   return (
                     <NavLink
                       key={to}
-                      to={to}
+                      to={to === "/projects" ? projectsTarget : to}
                       className={cn(
                         "flex h-8 items-center rounded-lg px-2 text-sm font-semibold whitespace-nowrap 2xl:px-3",
                         "transition-colors duration-150 ease-standard",
