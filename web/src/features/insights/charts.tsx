@@ -89,7 +89,9 @@ export function ShareRow({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="m3-label-md w-20 shrink-0 text-right font-mono text-ink">{right}</span>
+      <span className="m3-label-md w-24 shrink-0 text-right font-mono whitespace-nowrap text-ink">
+        {right}
+      </span>
     </div>
   );
 }

@@ -12,18 +12,17 @@ type Size = "sm" | "md" | "icon";
  * always in the button's own on-colour.
  */
 const variants: Record<Variant, string> = {
-  primary:
-    "bg-inverse-surface text-on-inverse-surface shadow-e1 hover:bg-inverse-hover hover:shadow-e2",
-  secondary: "bg-secondary-container text-on-secondary-container hover:shadow-e1",
-  ghost: "text-ink-muted hover:text-ink",
+  primary: "bg-primary text-on-primary hover:bg-primary-hover",
+  secondary: "bg-white/8 text-ink hover:bg-white/12",
+  ghost: "text-ink hover:bg-white/8",
   danger: "bg-err/16 text-err hover:bg-err/22",
   outlined: "border border-outline/70 text-primary hover:border-primary/60",
 };
 
 const sizes: Record<Size, string> = {
-  sm: "h-8 gap-1.5 rounded-pill px-3.5 m3-body-sm",
-  md: "h-10 gap-2 rounded-pill px-5 text-sm",
-  icon: "h-10 w-10 rounded-pill inline-flex items-center justify-center",
+  sm: "h-8 gap-1.5 rounded-md px-3 text-xs",
+  md: "h-9 gap-1.5 rounded-lg px-4 text-sm",
+  icon: "h-9 w-9 rounded-lg inline-flex items-center justify-center",
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -36,9 +35,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     <button
       ref={ref}
       className={cn(
-        "state-layer inline-flex cursor-pointer items-center justify-center font-semibold",
+        "state-layer inline-flex cursor-pointer items-center justify-center font-semibold whitespace-nowrap",
         "transition-[background-color,box-shadow,color,transform,border-color]",
-        "duration-200 ease-emphasized active:scale-[0.97]",
+        "duration-150 ease-standard active:scale-[0.98]",
         "disabled:pointer-events-none disabled:opacity-40",
         "focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:ring-offset-2",
         "focus-visible:ring-offset-surface-dim focus-visible:outline-none",
@@ -53,7 +52,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 Button.displayName = "Button";
 
 /**
- * M3 icon button: a 40px round target whose glyph is the whole label. Same
+ * Icon button: a 32px round target whose glyph is the whole label. Same
  * tones as Button, minus the text metrics.
  */
 export const IconButton = forwardRef<
@@ -67,7 +66,7 @@ export const IconButton = forwardRef<
       "transition-[background-color,box-shadow,color,transform] duration-200 ease-emphasized",
       "active:scale-[0.94] disabled:pointer-events-none disabled:opacity-40",
       "focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:outline-none",
-      dense ? "h-8 w-8" : "h-10 w-10",
+      dense ? "h-7 w-7" : "h-8 w-8",
       variants[variant],
       className,
     )}

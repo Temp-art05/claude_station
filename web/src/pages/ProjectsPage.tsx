@@ -123,22 +123,36 @@ export function ProjectsPage() {
           {/* Every card is the same height whatever it holds, so a column reads
               as a stack of slots rather than a ragged pile. The repo labels sit
               on the bottom edge; the description takes the room in between. */}
-          <Card interactive className="flex h-36 flex-col overflow-hidden p-5">
-            <div className="mb-1.5 flex items-start justify-between gap-3">
-              <h2 className="m3-title-md line-clamp-1">{p.name}</h2>
-              <Badge className="shrink-0 transition-opacity group-hover:opacity-0">
-                {p.paths.length} repo{p.paths.length === 1 ? "" : "s"}
-              </Badge>
+          <Card interactive className="flex h-[10.75rem] gap-4 overflow-hidden p-5">
+            {/* Tinted glyph tile, the way the reference marks each figure:
+                red for what you're working on, yellow for what's waiting. */}
+            <div
+              className={cn(
+                "grid size-9 shrink-0 place-items-center rounded-lg",
+                status === "active" ? "bg-primary text-on-primary" : "bg-tertiary text-on-tertiary",
+              )}
+            >
+              <FolderGit2 size={18} fill={1} />
             </div>
-            {p.description && (
-              <p className="m3-body-sm line-clamp-2 text-ink-muted">{p.description}</p>
-            )}
-            <div className="mt-auto flex max-h-7 flex-wrap gap-1.5 overflow-hidden pt-1">
-              {p.paths.map((path) => (
-                <Badge key={path.id} tone="accent">
-                  {path.label}
-                </Badge>
-              ))}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <h2 className="truncate pr-16 text-[15px] leading-6 font-semibold">{p.name}</h2>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {p.paths.length} repo{p.paths.length === 1 ? "" : "s"}
+              </p>
+              {p.description && (
+                <p className="mt-2 line-clamp-2 text-[13px] leading-5 text-ink-muted">
+                  {p.description}
+                </p>
+              )}
+              {/* Padding sits outside the clipped box: the cap is exactly one row of
+                  labels (20px), so a second row hides without cutting the first. */}
+              <div className="mt-auto pt-2">
+                <div className="flex max-h-5 flex-wrap gap-1.5 overflow-hidden">
+                  {p.paths.map((path) => (
+                    <Badge key={path.id}>{path.label}</Badge>
+                  ))}
+                </div>
+              </div>
             </div>
           </Card>
         </Link>
@@ -149,9 +163,10 @@ export function ProjectsPage() {
           aria-hidden
           className="pointer-events-none absolute top-1.5 left-1.5 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100"
         />
-        <div className="absolute top-3 right-3 flex gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div className="absolute top-3 right-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
           <IconButton
             dense
+            className="size-7 bg-white/8"
             aria-label={`Move ${p.name} to ${other === "active" ? "Working on" : "Backlog"}`}
             title={`Move to ${other === "active" ? "Working on" : "Backlog"}`}
             onClick={() => move(p.id, other, byColumn(other).length)}
@@ -162,7 +177,7 @@ export function ProjectsPage() {
             dense
             aria-label={`Delete project ${p.name}`}
             title="Delete project"
-            className="hover:text-err"
+            className="size-7 bg-white/8 hover:text-err"
             onClick={() => setPendingDelete(p)}
           >
             <Trash2 size={16} />
@@ -175,15 +190,12 @@ export function ProjectsPage() {
   const column = ({ status, title, hint }: (typeof COLUMNS)[number]) => {
     const items = byColumn(status);
     return (
-      <section
-        key={status}
-        className="flex min-h-80 flex-col rounded-2xl border border-hairline bg-surface-container-lowest/60 p-3"
-      >
-        <div className="mb-3 flex items-center gap-2 px-1.5 pt-0.5">
-          <h2 className="m3-title-sm">{title}</h2>
-          <Badge>{items.length}</Badge>
+      <section key={status} className="flex min-h-80 flex-col">
+        <div className="mb-3 flex items-baseline gap-2 px-1">
+          <h2 className="text-[15px] font-semibold">{title}</h2>
+          <span className="text-sm text-ink-muted">{items.length}</span>
         </div>
-        <div className="flex flex-1 flex-col gap-3">
+        <div className="flex flex-1 flex-col gap-2">
           {items.map((p, i) => (
             <div key={p.id} className="contents">
               {insertLine(status, i)}
@@ -246,7 +258,7 @@ export function ProjectsPage() {
           Create one and point it at your repos (FE, BE, iOS…).
         </EmptyState>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{COLUMNS.map(column)}</div>
+        <div className="grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2">{COLUMNS.map(column)}</div>
       )}
 
       {pendingDelete && (

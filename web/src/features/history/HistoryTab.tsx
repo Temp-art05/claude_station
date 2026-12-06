@@ -49,10 +49,10 @@ export function HistoryTab({ projectId }: { projectId: string }) {
       key={value}
       onClick={() => setView(value)}
       className={cn(
-        "cursor-pointer rounded-md px-2 py-0.5 m3-label-md",
+        "h-8 cursor-pointer rounded-lg px-3 text-sm font-semibold transition-colors duration-150",
         view === value
-          ? "bg-secondary-container text-on-secondary-container"
-          : "text-ink-muted hover:bg-white/6",
+          ? "bg-inverse-surface text-on-inverse-surface"
+          : "text-ink-muted hover:bg-white/8 hover:text-ink",
       )}
     >
       {label}
@@ -61,10 +61,12 @@ export function HistoryTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-hairline px-6 py-1.5">
-        {tab("turns", "Turns")}
-        {tab("plans", "Plans")}
-        {tab("activity", "Activity")}
+      <div className="shrink-0 border-b border-hairline px-6 py-2.5">
+        <div className="segment">
+          {tab("turns", "Turns")}
+          {tab("plans", "Plans")}
+          {tab("activity", "Activity")}
+        </div>
       </div>
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
         {view === "turns" ? (
@@ -82,7 +84,7 @@ export function HistoryTab({ projectId }: { projectId: string }) {
               <div className="space-y-1">
                 {items.map((row) => (
                   <div key={row.id} className="flex items-baseline gap-3 text-sm">
-                    <span className="w-14 shrink-0 font-mono m3-label-sm text-ink-faint">
+                    <span className="w-16 shrink-0 font-mono m3-label-sm whitespace-nowrap text-ink-faint">
                       {new Date(row.createdAt).toLocaleTimeString(undefined, {
                         hour: "2-digit",
                         minute: "2-digit",

@@ -146,7 +146,7 @@ export function TurnsPanel({ projectId }: { projectId: string }) {
               <span className="mt-0.5 shrink-0 text-ink-faint">
                 {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
               </span>
-              <span className="w-14 shrink-0 font-mono m3-label-sm text-ink-faint">
+              <span className="w-16 shrink-0 font-mono m3-label-sm whitespace-nowrap text-ink-faint">
                 {new Date(turn.startedAt).toLocaleTimeString(undefined, {
                   hour: "2-digit",
                   minute: "2-digit",

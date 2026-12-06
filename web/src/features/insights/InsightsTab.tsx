@@ -369,7 +369,7 @@ function TopTurns({ turns }: { turns: UsageResponse["top"] }) {
         {turns.map((turn) => (
           <div
             key={turn.id}
-            className="flex items-baseline gap-3 rounded-lg px-2 py-1.5 hover:bg-white/4"
+            className="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-white/4"
           >
             <span className="m3-label-md w-16 shrink-0 text-right font-mono">
               {usd(turn.costUsd)}
@@ -397,7 +397,7 @@ function TopTurns({ turns }: { turns: UsageResponse["top"] }) {
             <span className="m3-label-sm w-28 shrink-0 truncate text-right text-ink-faint">
               {turn.projectName ?? "—"}
             </span>
-            <span className="m3-label-sm w-20 shrink-0 text-right text-ink-faint">
+            <span className="m3-label-sm w-32 shrink-0 text-right whitespace-nowrap text-ink-faint">
               {when(turn.startedAt)}
             </span>
           </div>

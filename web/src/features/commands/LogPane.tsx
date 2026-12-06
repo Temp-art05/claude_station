@@ -6,19 +6,19 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { wsUrl } from "@/lib/token";
 
 const THEME = {
-  background: "#0e1013",
-  foreground: "#c9cdd6",
-  cursor: "#0e1013", // read-only: hide the cursor by blending it away
-  selectionBackground: "#2dd4bf40",
-  black: "#15181d",
-  brightBlack: "#5c6270",
-  red: "#fb7185",
-  green: "#34d399",
-  yellow: "#fbbf24",
-  blue: "#60a5fa",
-  magenta: "#a78bfa",
-  cyan: "#2dd4bf",
-  white: "#e7e9ee",
+  background: "#19191a",
+  foreground: "#dcdcdc",
+  cursor: "#19191a", // read-only: hide the cursor by blending it away
+  selectionBackground: "#ff4b3a40",
+  black: "#2b2b2c",
+  brightBlack: "#8a8a8a",
+  red: "#ff5b5b",
+  green: "#4cd18c",
+  yellow: "#ffc22e",
+  blue: "#5ea2ff",
+  magenta: "#d88cff",
+  cyan: "#4fd1c5",
+  white: "#ffffff",
 };
 
 /**
@@ -85,7 +85,7 @@ export function LogPane({ runId }: { runId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={hostRef} className="min-h-0 flex-1 bg-[#0e1013] px-2 py-1.5" />
+      <div ref={hostRef} className="min-h-0 flex-1 bg-[#19191a] px-2 py-1.5" />
       {exitCode !== undefined && (
         <div
           className={`border-t border-hairline px-3.5 py-2 font-mono m3-label-sm ${

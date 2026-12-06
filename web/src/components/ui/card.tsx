@@ -14,7 +14,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "liquid rounded-xl p-4",
+        "liquid rounded-xl p-5",
         interactive && "liquid-interactive cursor-pointer",
         className,
       )}
@@ -39,21 +39,20 @@ export function Badge({
   glow?: boolean;
 }) {
   const tones = {
-    default: "bg-white/8 text-ink-muted",
-    accent: "bg-primary/16 text-primary",
-    ok: "bg-ok/16 text-ok",
-    warn: "bg-warn/16 text-warn",
-    err: "bg-err/16 text-err",
-    think: "bg-tertiary/16 text-tertiary",
+    default: "bg-white/10 text-ink",
+    accent: "bg-primary/22 text-on-primary-container",
+    ok: "bg-ok/20 text-ok",
+    warn: "bg-warn/20 text-warn",
+    err: "bg-err/20 text-err",
+    think: "bg-tertiary/20 text-tertiary",
   };
   return (
     <span
       className={cn(
-        "m3-label-sm inline-flex items-center rounded-pill px-2.5 py-1 font-semibold",
+        "m3-label-sm inline-flex items-center rounded-pill px-2 py-0.5 font-semibold",
         tones[tone],
         // currentColor keeps the halo in sync with whichever tone is applied.
-        glow &&
-          "m3-label-md border border-current px-3 font-semibold shadow-[0_0_14px_-4px_currentColor]",
+        glow && "border border-current/50 px-2 font-semibold",
         className,
       )}
       {...props}

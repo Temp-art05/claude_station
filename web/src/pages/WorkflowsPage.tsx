@@ -21,7 +21,7 @@ import {
   type WorkflowInput,
 } from "@claude-station/shared";
 import { Button, IconButton } from "@/components/ui/button";
-import { FilterChip } from "@/components/ui/chip";
+import { ChipGroup, FilterChip } from "@/components/ui/chip";
 import { Badge, Card } from "@/components/ui/card";
 import {
   directoryInputProps,
@@ -94,17 +94,21 @@ export function WorkflowsPage() {
         supporting="The sequence you repeat for a kind of work: read docs → plan → confirm → implement → test. Each step is an agent, a project command, or a stop for your decision."
         actions={
           <>
-            <Button variant="ghost" onClick={() => fileRef.current?.click()}>
-              <Upload size={18} /> Import .yaml
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => dirRef.current?.click()}
-              disabled={importFolder.isPending}
-              title="Import every .yaml/.yml/.json in a folder — one workflow each"
-            >
-              <FolderUp size={18} /> {importFolder.isPending ? "Importing…" : "Import folder"}
-            </Button>
+            {/* The two imports are one family: they share a card. */}
+            <div className="segment">
+              <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>
+                <Upload size={16} /> Import .yaml
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => dirRef.current?.click()}
+                disabled={importFolder.isPending}
+                title="Import every .yaml/.yml/.json in a folder — one workflow each"
+              >
+                <FolderUp size={16} /> {importFolder.isPending ? "Importing…" : "Import folder"}
+              </Button>
+            </div>
             <Button
               variant="primary"
               onClick={() =>
@@ -182,7 +186,7 @@ export function WorkflowsPage() {
       )}
 
       {folders.length > 0 && (
-        <div className="mb-3 flex flex-wrap gap-1.5">
+        <ChipGroup className="mb-4">
           <FilterChip onClick={() => setFolder("")} selected={folder === ""}>
             all · {workflows.length}
           </FilterChip>
@@ -195,7 +199,7 @@ export function WorkflowsPage() {
               {f.folder || "unfiled"} · {f.count}
             </FilterChip>
           ))}
-        </div>
+        </ChipGroup>
       )}
 
       {error && <p className="m3-body-sm mb-3 text-err">{error}</p>}
@@ -206,21 +210,25 @@ export function WorkflowsPage() {
         </EmptyState>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-3">
         {visible.map((w) => (
-          <Card key={w.id} className="flex items-start gap-3 p-3.5">
-            {/* Leading glyph in its own tonal container — the M3 list-item shape. */}
-            <div className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-md bg-primary-container/45 text-on-primary-container">
+          <Card key={w.id} className="flex items-start gap-4 p-5">
+            {/* Leading glyph in a tinted tile, the reference's figure marker. */}
+            <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary text-on-primary">
               <WorkflowIcon size={18} fill={1} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="m3-title-sm font-mono">{w.name}</span>
+                <span className="text-[15px] font-semibold">{w.name}</span>
                 <Badge>{w.steps.length} steps</Badge>
                 {w.source === "imported" && <Badge>imported</Badge>}
               </div>
-              {w.description && <p className="m3-body-sm mt-1 text-ink-muted">{w.description}</p>}
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              {w.description && (
+                <p className="mt-1.5 max-w-[72ch] text-[13px] leading-5 text-ink-muted">
+                  {w.description}
+                </p>
+              )}
+              <div className="mt-3 flex flex-wrap gap-1.5">
                 {w.steps.map((s) => (
                   <span
                     key={s.key}
@@ -228,12 +236,15 @@ export function WorkflowsPage() {
                       s.permissionMode ? ` · ${s.permissionMode}` : ""
                     }${s.condition ? ` · if ${s.condition}` : ""}`}
                     className={cn(
+                      // A sequence, so the chips stay quiet: agents read
+                      // brightest, commands recede, and only a stop that
+                      // waits for you takes colour.
                       "m3-label-sm rounded-pill px-2.5 py-1 font-mono font-semibold",
                       s.type === "agent"
-                        ? "bg-primary/16 text-primary"
+                        ? "bg-white/12 text-ink"
                         : s.type === "command"
-                          ? "bg-white/8 text-ink-muted"
-                          : "bg-warn/16 text-warn",
+                          ? "bg-white/6 text-ink-muted"
+                          : "bg-tertiary text-on-tertiary",
                     )}
                   >
                     {s.key}

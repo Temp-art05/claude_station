@@ -26,7 +26,7 @@ interface SelectProps {
 
 const sizes = {
   sm: "h-8 px-3 m3-label-md font-semibold",
-  md: "h-10 px-4 text-sm font-semibold",
+  md: "h-9 px-3.5 text-sm font-semibold",
 } as const;
 
 /**
@@ -118,9 +118,11 @@ export function Select({
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "glass state-layer inline-flex max-w-full cursor-pointer items-center gap-2 rounded-pill",
+          "state-layer inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-pill",
+          // An inset well, darker than whatever it sits on — the reference's "Week" pill.
+          "bg-black/18 hover:bg-black/26",
           "text-ink transition-all duration-200 ease-emphasized",
-          "hover:border-hairline-strong disabled:pointer-events-none disabled:opacity-40",
+          "disabled:pointer-events-none disabled:opacity-40",
           "focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:outline-none",
           sizes[size],
           className,
@@ -145,7 +147,7 @@ export function Select({
             role="listbox"
             className={cn(
               "liquid-raised animate-dialog-in fixed z-60 max-h-[min(22rem,60vh)] overflow-y-auto",
-              "rounded-xl p-1.5",
+              "rounded-lg p-1",
               menuClassName,
             )}
             style={{ top: box.top, left: box.left, minWidth: box.width }}
@@ -166,10 +168,10 @@ export function Select({
                   }}
                   className={cn(
                     "state-layer m3-body-sm flex w-full cursor-pointer items-center gap-2",
-                    "rounded-pill px-3 py-2 text-left transition-colors duration-150",
+                    "rounded-md px-2.5 py-1.5 text-left transition-colors duration-150",
                     "disabled:pointer-events-none disabled:opacity-40",
                     active
-                      ? "bg-inverse-surface font-semibold text-on-inverse-surface"
+                      ? "bg-primary/14 font-semibold text-primary"
                       : "text-ink-muted hover:text-ink",
                   )}
                 >

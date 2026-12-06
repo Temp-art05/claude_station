@@ -19,7 +19,7 @@ import { Input, Label } from "@/components/ui/input";
 import { MentionTextarea } from "@/components/ui/mention-textarea";
 import { api } from "@/lib/api";
 import { projectKey, useUiState } from "@/lib/uiStore";
-import { FilterChip } from "@/components/ui/chip";
+import { ChipGroup, FilterChip } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
 import { RunView } from "./RunView";
 import { TriggersPanel } from "./TriggersPanel";
@@ -115,7 +115,7 @@ export function WorkflowsTab({ project, envSets }: Props) {
       ) : (
         <div className="mb-5 space-y-2">
           {imported.map((w) => (
-            <Card key={w.id} className="flex items-start gap-3 p-3">
+            <Card key={w.id} className="flex items-start gap-3 p-4">
               <WorkflowIcon size={16} className="mt-0.5 shrink-0 text-accent" />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -132,10 +132,10 @@ export function WorkflowsTab({ project, envSets }: Props) {
                       className={cn(
                         "rounded-pill border px-1.5 py-0.5 font-mono m3-label-sm",
                         s.type === "agent"
-                          ? "border-accent/30 bg-accent/10 text-accent"
+                          ? "border-transparent bg-white/8 text-ink"
                           : s.type === "command"
-                            ? "border-hairline bg-white/6 text-ink-muted"
-                            : "border-warn/30 bg-warn/10 text-warn",
+                            ? "border-transparent bg-white/4 text-ink-faint"
+                            : "border-transparent bg-tertiary/14 text-tertiary",
                       )}
                     >
                       {s.key}
@@ -278,7 +278,7 @@ function ImportDialog({ projectId, onClose }: { projectId: string; onClose: () =
         <p className="text-xs text-ink-muted">
           Workflows stay in the library — importing makes them runnable in this project.
         </p>
-        <div className="flex flex-wrap gap-1.5">
+        <ChipGroup>
           <FilterChip onClick={() => setFolder(null)} selected={folder === null}>
             all
           </FilterChip>
@@ -291,7 +291,7 @@ function ImportDialog({ projectId, onClose }: { projectId: string; onClose: () =
               {f.folder || "unfiled"} · {f.count}
             </FilterChip>
           ))}
-        </div>
+        </ChipGroup>
 
         <div className="max-h-72 space-y-1 overflow-y-auto rounded-md border border-hairline p-2">
           {visible.length === 0 && (

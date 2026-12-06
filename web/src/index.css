@@ -2,8 +2,8 @@
 @import "@xterm/xterm/css/xterm.css";
 
 /* Self-hosted variable fonts — no CDN, so the app works offline. */
-@import "@fontsource-variable/outfit";
-@import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/sora";
+@import "./manrope-ui.css";
 @import "@fontsource-variable/jetbrains-mono";
 /* Only the rounded cut is imported — the outlined/sharp woff2 would otherwise
    be copied into the build for nothing. FILL is a live axis on this font, which
@@ -12,63 +12,56 @@
 
 @theme static {
   /*
-   * Material 3 tonal palette, seeded from the teal the app already used
-   * (#2dd4bf). The M3 role names are the source of truth; the older token
-   * names below them are kept as aliases so the ~150 call sites that say
-   * `bg-surface` / `border-edge` / `text-ink-muted` pick up the new tones
-   * without being rewritten.
+   * Neutral charcoal + coral red, after the dark finance-dashboard reference.
+   * Every grey is true neutral (R = G = B): the reference's slightly blue
+   * greys read as purple on the user's display. Flat charcoal sheets, one red accent for "where you are / what to press", a warm
+   * yellow as the second data tone. The M3 role names are the source of truth;
+   * the older token names below them are aliases so the call sites that say
+   * `bg-surface` / `border-edge` / `text-ink-muted` follow.
    */
 
-  /*
-   * Primary — green. This is the *token* colour: labels, counts, status, active
-   * glyphs. It is deliberately NOT what fills the main button; see `inverse-*`.
-   */
-  --color-primary: #3fd898;
-  --color-on-primary: #05261a;
-  --color-primary-container: #10402e;
-  --color-on-primary-container: #7cf0bd;
+  /* Primary — coral red. Active nav text, the tab underline, counts, glyphs. */
+  --color-primary: #ff4b3a;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #47221f;
+  --color-on-primary-container: #ff8f83;
 
-  /*
-   * Inverse pair — the "lit" state. One white pill at a time: the primary
-   * button, the selected nav item, the active tab. Green stays a token colour so
-   * the thing you are meant to click is the only thing that glows.
-   */
+  --color-primary-hover: #ff6152;
+
+  /* Inverse pair — the "selected" state: a white pill with dark ink, inside a
+     `segment` card (tabs, top nav, filter chips, session pickers). Red stays
+     for the buttons you press, white marks where you are. */
   --color-inverse-surface: #ffffff;
-  --color-inverse-hover: #ffffff;
-  --color-on-inverse-surface: #141414;
+  --color-inverse-hover: #efefef;
+  --color-on-inverse-surface: #19191a;
 
-  /* Secondary — neutral fills (hover rows, quiet chips) */
-  --color-secondary: #c6c6c9;
-  --color-on-secondary: #1f1f21;
-  --color-secondary-container: #2b2b2e;
-  --color-on-secondary-container: #f2f2f3;
+  /* Secondary — neutral graphite fills (tonal buttons, quiet chips) */
+  --color-secondary: #c8c8c8;
+  --color-on-secondary: #1e1e1f;
+  --color-secondary-container: #383839;
+  --color-on-secondary-container: #f2f2f2;
 
-  /* Tertiary — violet, for "thinking" and for one of the category tones */
-  --color-tertiary: #b79cf8;
-  --color-on-tertiary: #241a4d;
-  --color-tertiary-container: #362a5c;
-  --color-on-tertiary-container: #e5deff;
+  /* Tertiary — sunflower yellow, the reference's second data colour. */
+  --color-tertiary: #ffc22e;
+  --color-on-tertiary: #2b2000;
+  --color-tertiary-container: #45391a;
+  --color-on-tertiary-container: #ffdb85;
 
-  /*
-   * Surfaces — true neutral grey, lifted off black. The warm cast is gone on
-   * purpose: a brown ground turned every `bg-white/8` overlay olive, so quiet
-   * chips and muted labels read as yellowed even though the ink was neutral.
-   */
-  --color-surface-dim: #1a1a1b;
-  --color-surface-base: #1f1f20;
-  --color-surface-bright: #3f3f42;
-  --color-surface-container-lowest: #151516;
-  --color-surface-container-low: #202021;
-  --color-surface-container: #252527;
-  --color-surface-container-high: #2e2e30;
-  --color-surface-container-highest: #38383a;
+  /* Surfaces — flat neutral charcoal, stepped in small tonal lifts. */
+  --color-surface-dim: #19191a;
+  --color-surface-base: #1e1e1f;
+  --color-surface-bright: #48484a;
+  --color-surface-container-lowest: #161617;
+  --color-surface-container-low: #232324;
+  --color-surface-container: #2b2b2c;
+  --color-surface-container-high: #343435;
+  --color-surface-container-highest: #3d3d3e;
 
   --color-on-surface: #ffffff;
-  /* Kept from the previous palette: on the dark base these were deliberately
-     lifted so 11-13px text clears 4.5:1. Do not darken them again. */
-  --color-on-surface-variant: #dcdcde;
-  --color-outline: #a3a3a6;
-  --color-outline-variant: #3c3c3f;
+  /* Bright on purpose: secondary text stays near-white, so nothing reads grey. */
+  --color-on-surface-variant: #e8e8e8;
+  --color-outline: #bdbdbd;
+  --color-outline-variant: #363637;
 
   /* ---- Aliases: the names the app already writes ---- */
   --color-base: var(--color-surface-dim);
@@ -76,58 +69,70 @@
   --color-surface-2: var(--color-surface-container);
   --color-surface-3: var(--color-surface-container-high);
   --color-edge: var(--color-outline-variant);
-  --color-edge-strong: #4d4d51;
+  --color-edge-strong: #4a4a4b;
   --color-ink: var(--color-on-surface);
   --color-ink-muted: var(--color-on-surface-variant);
   --color-ink-faint: var(--color-outline);
   --color-accent: var(--color-primary);
   --color-accent-hover: var(--color-on-primary-container);
   --color-accent-ink: var(--color-on-primary);
-  --color-ok: #3fd898;
-  --color-warn: #ffb020;
-  --color-err: #ff6259;
-  /* Blue rounds out the category tones the way the reference palette does. */
-  --color-info: #5aa9ff;
-  --color-think: var(--color-tertiary);
+  --color-ok: #34e08c;
+  --color-warn: #ffc22e;
+  /* Rosier than the primary red so an error never reads as "selected". */
+  --color-err: #ff5b5b;
+  --color-info: #4f9dff;
+  --color-think: #6fb6ff;
 
-  /* Glass layers: translucent fills the backdrop blur reads through */
-  --color-glass: color-mix(in srgb, var(--color-surface-container-low) 72%, transparent);
-  --color-glass-2: color-mix(in srgb, var(--color-surface-container) 78%, transparent);
-  --color-glass-raised: color-mix(in srgb, var(--color-surface-container-high) 84%, transparent);
-  --color-hairline: rgb(255 255 255 / 11%);
-  --color-hairline-strong: rgb(255 255 255 / 18%);
+  /* "Glass" names kept for the call sites; they are solid sheets now. */
+  --color-glass: var(--color-surface-container);
+  --color-glass-2: var(--color-surface-container-high);
+  --color-glass-raised: var(--color-surface-container-high);
+  --color-hairline: rgb(255 255 255 / 6%);
+  --color-hairline-strong: rgb(255 255 255 / 12%);
 
   /*
-   * Outfit everywhere for the geometric, premium look. It ships latin +
-   * latin-ext only — Vietnamese tone marks (U+1EA0–1EF9) are NOT in it — so
-   * Plus Jakarta Sans stays as the next fallback and picks those glyphs up
-   * instead of dropping to the OS default face.
+   * Sora for headings, Manrope for everything else (the Tidyo pairing).
+   * Sora ships latin + latin-ext only — no Vietnamese tone marks — so Manrope,
+   * which has the vietnamese subset, sits right behind it and fills those glyphs.
    */
-  --font-display: "Outfit Variable", "Outfit", system-ui, sans-serif;
-  --font-sans:
-    "Outfit Variable", "Outfit", "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui,
-    sans-serif;
+  --font-display: "Sora Variable", "Sora", "Manrope UI", "Manrope", system-ui, sans-serif;
+  --font-sans: "Manrope UI", "Manrope", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Tailwind's text scale, one notch down: pages that say text-sm / text-xs
+     land on the same compact rhythm as the M3 scale below. */
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.75rem;
+
+  /* Every named weight one step heavier: the faces are variable, so these are
+     real cuts, and the heavier set keeps small light-on-dark text solid. */
+  --font-weight-normal: 500;
+  --font-weight-medium: 600;
+  --font-weight-semibold: 700;
+  --font-weight-bold: 800;
 
   /* M3 shape scale */
   --radius-xs: 0.25rem;
-  --radius-sm: 0.5rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
-  --radius-xl: 1.25rem;
-  --radius-2xl: 1.75rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
   --radius-pill: 999px;
 
-  /* M3 elevation, cut for a dark UI (tonal fill carries most of the depth) */
-  --shadow-e1:
-    0 0 0 1px rgb(0 0 0 / 45%), 0 2px 4px -1px rgb(0 0 0 / 45%), 0 6px 14px -6px rgb(0 0 0 / 40%);
-  --shadow-e2:
-    0 0 0 1px rgb(0 0 0 / 50%), 0 4px 8px -2px rgb(0 0 0 / 50%), 0 12px 24px -8px rgb(0 0 0 / 45%);
-  --shadow-e3:
-    0 0 0 1px rgb(0 0 0 / 55%), 0 8px 18px -4px rgb(0 0 0 / 55%), 0 22px 44px -14px rgb(0 0 0 / 50%);
-  --shadow-e4:
-    0 0 0 1px rgb(0 0 0 / 60%), 0 12px 26px -6px rgb(0 0 0 / 58%),
-    0 32px 60px -18px rgb(0 0 0 / 55%);
+  /* Flat UI: depth comes from tonal fill; shadows only lift floating layers. */
+  --shadow-e1: 0 1px 2px rgb(0 0 0 / 18%);
+  --shadow-e2: 0 2px 6px rgb(0 0 0 / 22%);
+  --shadow-e3: 0 8px 24px -6px rgb(0 0 0 / 45%);
+  --shadow-e4: 0 16px 40px -10px rgb(0 0 0 / 55%);
   --shadow-glass: var(--shadow-e1);
   --shadow-lift: var(--shadow-e3);
 }
@@ -167,13 +172,13 @@ body,
 }
 
 body {
-  background-color: var(--color-surface-dim);
+  background-color: var(--color-surface-base);
   color: var(--color-on-surface);
   font-family: var(--font-sans);
   font-size: 14px;
   /* Both faces are variable, so 500 is a real weight, not a synthesised bold.
-     Regular reads too thin against the dark base at 11-14px. */
-  font-weight: 500;
+     Regular reads too thin against the dark base at 11-13px. */
+  font-weight: 600;
   font-optical-sizing: auto;
   letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
@@ -184,41 +189,7 @@ h2,
 h3,
 .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
-}
-
-/*
- * Ambient light behind the whole app. Pools in the primary and tertiary
- * container tones give the glass something to refract, so translucent panels
- * read as glass rather than as flat grey.
- */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      42rem 30rem at 4% -8%,
-      color-mix(in srgb, var(--color-primary) 9%, transparent),
-      transparent 62%
-    ),
-    radial-gradient(
-      40rem 30rem at 106% 2%,
-      color-mix(in srgb, var(--color-tertiary) 7%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      46rem 30rem at 80% 110%,
-      color-mix(in srgb, var(--color-tertiary) 7%, transparent),
-      transparent 64%
-    ),
-    radial-gradient(
-      34rem 24rem at 20% 114%,
-      color-mix(in srgb, var(--color-primary) 6%, transparent),
-      transparent 66%
-    );
+  letter-spacing: -0.01em;
 }
 
 ::selection {
@@ -232,11 +203,9 @@ body::before {
  */
 select {
   appearance: none;
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-md);
-  background-color: rgb(255 255 255 / 5%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background-color: rgb(0 0 0 / 18%);
   color: var(--color-ink);
   padding-right: 1.85rem;
   background-image:
@@ -255,8 +224,7 @@ select {
 }
 
 select:hover {
-  border-color: var(--color-hairline-strong);
-  background-color: rgb(255 255 255 / 8%);
+  background-color: rgb(0 0 0 / 26%);
 }
 
 select:focus {
@@ -288,47 +256,47 @@ select option {
 
 @utility m3-display-sm {
   font-family: var(--font-display);
-  font-size: 2.25rem;
-  line-height: 2.75rem;
-  font-weight: 700;
+  font-size: 1.875rem;
+  line-height: 2.375rem;
+  font-weight: 800;
   letter-spacing: -0.02em;
 }
 
 @utility m3-headline-md {
   font-family: var(--font-display);
-  font-size: 1.75rem;
-  line-height: 2.25rem;
-  font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  font-weight: 800;
   letter-spacing: -0.02em;
 }
 
 @utility m3-headline-sm {
   font-family: var(--font-display);
-  font-size: 1.375rem;
-  line-height: 1.75rem;
-  font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 800;
   letter-spacing: -0.02em;
 }
 
 @utility m3-title-lg {
   font-family: var(--font-display);
-  font-size: 1.125rem;
-  line-height: 1.5rem;
-  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: 800;
   letter-spacing: -0.015em;
 }
 
 @utility m3-title-md {
-  font-size: 1rem;
-  line-height: 1.5rem;
-  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 700;
   letter-spacing: 0;
 }
 
 @utility m3-title-sm {
   font-size: 0.875rem;
   line-height: 1.25rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.005em;
 }
 
@@ -339,7 +307,7 @@ select option {
 
 @utility m3-body-sm {
   font-size: 0.8125rem;
-  line-height: 1.125rem;
+  line-height: 1.25rem;
 }
 
 @utility m3-label-lg {
@@ -350,7 +318,7 @@ select option {
 
 @utility m3-label-md {
   font-size: 0.75rem;
-  line-height: 1rem;
+  line-height: 1.05rem;
   letter-spacing: 0.03em;
 }
 
@@ -361,140 +329,75 @@ select option {
 }
 
 /* ---------------------------------------------------------------- *
- * Liquid glass. `liquid` is the static sheet: translucent tonal fill,
- * a gradient hairline that catches light on the top-left, and a
- * specular pool inside the top edge. `liquid-interactive` adds the
- * hover sheen and the press squash.
- *
- * The gradient border is the two-background trick: layer 1 is clipped
- * to padding-box (the fill), layer 2 to border-box (the 1px edge).
+ * Sheets. The "liquid"/"glass" names survive from the glass theme so
+ * no call site had to change; they are flat graphite cards now, the
+ * way the reference dashboard draws its panels: a card is told apart
+ * from the ground by tone alone — no outline, no shadow. The 1px
+ * transparent border stays so swapping a sheet never shifts layout.
  * ---------------------------------------------------------------- */
 
 @utility liquid {
   position: relative;
   isolation: isolate;
   border: 1px solid transparent;
-  background-image:
-    linear-gradient(var(--color-glass), var(--color-glass)),
-    linear-gradient(
-      160deg,
-      rgb(255 255 255 / 20%),
-      rgb(255 255 255 / 7%) 42%,
-      rgb(255 255 255 / 12%)
-    );
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  backdrop-filter: blur(24px) saturate(140%) brightness(0.96);
-  -webkit-backdrop-filter: blur(24px) saturate(140%) brightness(0.96);
-  box-shadow: var(--shadow-e1);
-
-  /* Negative z-index paints above the element's own background but below its
-     text, so the highlight never washes out a label. */
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-      radial-gradient(120% 80% at 6% -16%, rgb(255 255 255 / 5%), transparent 52%),
-      linear-gradient(to bottom, rgb(255 255 255 / 2.5%), transparent 22%);
-  }
+  background-color: var(--color-surface-container);
 }
 
 @utility liquid-raised {
   position: relative;
   isolation: isolate;
-  border: 1px solid transparent;
-  background-image:
-    linear-gradient(var(--color-glass-raised), var(--color-glass-raised)),
-    linear-gradient(
-      160deg,
-      rgb(255 255 255 / 26%),
-      rgb(255 255 255 / 9%) 44%,
-      rgb(255 255 255 / 15%)
-    );
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  backdrop-filter: blur(32px) saturate(150%) brightness(0.97);
-  -webkit-backdrop-filter: blur(32px) saturate(150%) brightness(0.97);
+  border: 1px solid var(--color-hairline-strong);
+  background-color: var(--color-surface-container-high);
   box-shadow: var(--shadow-e3);
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-      radial-gradient(120% 80% at 8% -18%, rgb(255 255 255 / 7%), transparent 50%),
-      linear-gradient(to bottom, rgb(255 255 255 / 3.5%), transparent 20%);
-  }
 }
 
-/** A sheet that hosts its own scroll area: keeps the blur, drops the shadow. */
+/** A sheet that hosts its own scroll area. */
 @utility liquid-flat {
   position: relative;
   isolation: isolate;
-  border: 1px solid var(--color-hairline);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
-  background-color: var(--color-glass);
-  backdrop-filter: blur(20px) saturate(135%) brightness(0.97);
-  -webkit-backdrop-filter: blur(20px) saturate(135%) brightness(0.97);
+  border: 1px solid transparent;
+  background-color: var(--color-surface-container-low);
 }
 
-/** Hover sheen + press squash. Pair with `liquid`. */
+/**
+ * A row of related buttons wrapped in one card: tabs, the top nav, filter
+ * chips, session pickers. The selected item inside is a white pill.
+ */
+/**
+ * Scrolls sideways without drawing a scrollbar (trackpad / shift-wheel).
+ * !important because the app-wide `scrollbar-width: thin` rule is unlayered,
+ * and unlayered CSS beats any Tailwind utility regardless of specificity.
+ */
+@utility no-scrollbar {
+  scrollbar-width: none !important;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility segment {
+  /* Block-level flex sized to its content. inline-flex would sit on a text
+     line and pick up the line's descender space under it, so the card came
+     out taller at the bottom and its pill looked off-centre. */
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: var(--radius-xl);
+  background-color: var(--color-surface-container);
+  padding: 0.25rem;
+}
+
+/** Whole-card click target: lifts one tone on hover. Pair with `liquid`. */
 @utility liquid-interactive {
-  /* `clip` rather than `hidden`: it trims decoration that strays past the
-     edge without turning the sheet into a scroll container. */
   overflow: clip;
   transition:
-    box-shadow var(--dur-short-4) var(--ease-emphasized),
-    transform var(--dur-short-4) var(--ease-spring),
-    background-image var(--dur-short-4) var(--ease-standard);
-
-  /* The sheen sweeps by moving its own background, not the layer: a
-     translated full-size overlay paints outside the sheet and counts towards
-     the page's scrollable width, which put a stray band of light beside the
-     card and a horizontal scrollbar under the page. A background never
-     escapes the box it is painted in. The gradient is 2.4x as wide as the
-     sheet with its bright band at 48%, so `100%` parks that band just off the
-     left edge and `0` carries it off the right one. */
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background-image: linear-gradient(
-      105deg,
-      transparent 32%,
-      rgb(255 255 255 / 7%) 48%,
-      transparent 64%
-    );
-    background-repeat: no-repeat;
-    background-size: 240% 100%;
-    background-position: 100% 0;
-    opacity: 0;
-    transition:
-      background-position var(--dur-long) var(--ease-emphasized-decel),
-      opacity var(--dur-short-4) var(--ease-standard);
-  }
+    background-color var(--dur-short) var(--ease-standard),
+    border-color var(--dur-short) var(--ease-standard);
 
   &:hover {
-    box-shadow: var(--shadow-e3);
-  }
-
-  &:hover::after {
-    opacity: 1;
-    background-position: 0 0;
-  }
-
-  &:active {
-    transform: scale(0.985);
+    background-color: var(--color-surface-container-high);
   }
 }
 
@@ -531,65 +434,27 @@ select option {
   }
 }
 
-/* Legacy names, still used across the app — now the liquid sheets. */
+/* Legacy names, still used across the app — the same flat sheets. */
 @utility glass {
   position: relative;
   isolation: isolate;
   border: 1px solid transparent;
-  background-image:
-    linear-gradient(var(--color-glass), var(--color-glass)),
-    linear-gradient(
-      160deg,
-      rgb(255 255 255 / 20%),
-      rgb(255 255 255 / 7%) 42%,
-      rgb(255 255 255 / 12%)
-    );
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  backdrop-filter: blur(24px) saturate(140%) brightness(0.96);
-  -webkit-backdrop-filter: blur(24px) saturate(140%) brightness(0.96);
-  box-shadow: var(--shadow-e1);
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-    background:
-      radial-gradient(120% 80% at 6% -16%, rgb(255 255 255 / 5%), transparent 52%),
-      linear-gradient(to bottom, rgb(255 255 255 / 2.5%), transparent 22%);
-  }
+  background-color: var(--color-surface-container);
 }
 
 @utility glass-raised {
   position: relative;
   isolation: isolate;
-  border: 1px solid transparent;
-  background-image:
-    linear-gradient(var(--color-glass-raised), var(--color-glass-raised)),
-    linear-gradient(
-      160deg,
-      rgb(255 255 255 / 26%),
-      rgb(255 255 255 / 9%) 44%,
-      rgb(255 255 255 / 15%)
-    );
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  backdrop-filter: blur(32px) saturate(150%) brightness(0.97);
-  -webkit-backdrop-filter: blur(32px) saturate(150%) brightness(0.97);
+  border: 1px solid var(--color-hairline-strong);
+  background-color: var(--color-surface-container-high);
   box-shadow: var(--shadow-e3);
 }
 
 @utility glass-flat {
   position: relative;
   isolation: isolate;
-  border: 1px solid var(--color-hairline);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
-  background-color: var(--color-glass);
-  backdrop-filter: blur(20px) saturate(135%) brightness(0.97);
-  -webkit-backdrop-filter: blur(20px) saturate(135%) brightness(0.97);
+  border: 1px solid transparent;
+  background-color: var(--color-surface-container-low);
 }
 
 /* ---------------------------------------------------------------- *
@@ -623,8 +488,16 @@ select option {
   user-select: none;
 }
 
+/* xterm paints its own padding and viewport black until the theme lands;
+   match the terminal theme's background so no black frame shows. */
+.terminal-host,
+.terminal-host .xterm,
+.terminal-host .xterm-viewport {
+  background-color: #1c1c1d;
+}
+
 .terminal-host .xterm {
-  padding: 10px 12px;
+  padding: 8px 10px;
 }
 
 @keyframes cs-pulse {
@@ -648,14 +521,6 @@ select option {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
-  }
-
-  .liquid-interactive::after {
-    display: none;
-  }
-
-  .liquid-interactive:active {
-    transform: none;
   }
 }
 

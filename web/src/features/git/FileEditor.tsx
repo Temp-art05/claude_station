@@ -131,9 +131,7 @@ export default function FileEditor({ path, doc, onChange, onSave }: Props) {
           ...(lang ? [lang] : []),
           // Highest precedence so Mod-s beats anything basicSetup binds, and
           // preventDefault (via returning true) stops the browser's Save page.
-          Prec.highest(
-            keymap.of([{ key: "Mod-s", run: () => (cbs.current.onSave(), true) }]),
-          ),
+          Prec.highest(keymap.of([{ key: "Mod-s", run: () => (cbs.current.onSave(), true) }])),
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
             const text = u.state.doc.toString();

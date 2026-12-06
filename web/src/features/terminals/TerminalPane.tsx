@@ -18,17 +18,17 @@ const FONT_SIZE = 12.5;
 /** Mirrors the M3 tokens in index.css — the terminal is a surface too. */
 const THEME = {
   background: "#1c1c1d",
-  foreground: "#f2f2f3",
-  cursor: "#3fd898",
-  selectionBackground: "#3fd89840",
-  black: "#252527",
-  brightBlack: "#7b7b7d",
-  red: "#ff6259",
-  green: "#3fd898",
-  yellow: "#ffb020",
-  blue: "#5aa9ff",
-  magenta: "#b79cf8",
-  cyan: "#5ad8c0",
+  foreground: "#f2f2f2",
+  cursor: "#ff4b3a",
+  selectionBackground: "#ff4b3a40",
+  black: "#2b2b2c",
+  brightBlack: "#8a8a8a",
+  red: "#ff5b5b",
+  green: "#4cd18c",
+  yellow: "#ffc22e",
+  blue: "#5ea2ff",
+  magenta: "#d88cff",
+  cyan: "#4fd1c5",
   white: "#ffffff",
 };
 

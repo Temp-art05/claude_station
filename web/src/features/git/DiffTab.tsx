@@ -10,6 +10,7 @@ import {
   Code,
   Columns2,
   Eye,
+  EyeOff,
   FileDiff,
   FilePlus,
   FileText,
@@ -38,6 +39,7 @@ import { AUTOSAVE_MS, shouldAutosave } from "./autosave";
 import { BranchMenu } from "./BranchMenu";
 import { androidVectorToSvg, svgDataUrl } from "./androidVector";
 import { FileTree } from "./FileTree";
+import { isHiddenPath, previewKind, type PreviewKind } from "./fileKinds";
 import { MarkdownView } from "./MarkdownView";
 import { SideBySideDiff, splitHunks } from "./SideBySideDiff";
 import { CheckpointBadge, CheckpointStrip, type CheckpointView } from "./CheckpointStrip";
@@ -133,11 +135,9 @@ function UnifiedDiff({ patch }: { patch: string }) {
   );
 }
 
-const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico"]);
-
 /** SVG is left out on purpose: it is text, and its source is the useful view. */
 function isImagePath(path: string): boolean {
-  return IMAGE_EXTENSIONS.has(path.slice(path.lastIndexOf(".") + 1).toLowerCase());
+  return previewKind(path) === "image";
 }
 
 /**
@@ -273,10 +273,42 @@ function SearchResults({
 }
 
 /** Read-only file viewer with line numbers — the tree's editor pane. */
-function FileView({ file, imageSrc }: { file: FileResponse; imageSrc?: string | null }) {
+/** PDF, video and audio, shown by the browser's own viewers from the raw bytes. */
+function MediaPane({ kind, src }: { kind: Exclude<PreviewKind, "text" | "image">; src: string }) {
+  if (kind === "pdf")
+    return <iframe src={src} title="PDF preview" className="h-full w-full bg-white" />;
+  return (
+    <div className="grid h-full place-items-center bg-base p-6">
+      {kind === "video" ? (
+        <video src={src} controls className="max-h-full max-w-full rounded-xl" />
+      ) : (
+        <audio src={src} controls className="w-full max-w-lg" />
+      )}
+    </div>
+  );
+}
+
+function FileView({
+  file,
+  media,
+}: {
+  file: FileResponse;
+  /** Set for files the browser can show itself (images incl. SVG, PDF, video, audio). */
+  media?: { kind: PreviewKind; src: string } | null;
+}) {
+  if (media?.kind === "image") return <ImagePane src={media.src} label="Working tree" />;
+  if (media && media.kind !== "text") return <MediaPane kind={media.kind} src={media.src} />;
   if (file.binary) {
-    if (imageSrc) return <ImagePane src={imageSrc} label="Working tree" />;
-    return <p className="p-4 text-xs text-ink-faint">Binary file — no preview.</p>;
+    return (
+      <div className="grid h-full place-items-center p-6 text-center">
+        <div>
+          <p className="text-sm font-semibold">No preview for this file type</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            It's binary — open it from Finder or an IDE.
+          </p>
+        </div>
+      </div>
+    );
   }
   const lines = file.content.split("\n");
   return (
@@ -357,6 +389,9 @@ export function DiffTab({ project }: { project: Project }) {
   // Same idea for the two file types a browser can draw but not read usefully.
   const [vectorSource, setVectorSource] = useUiState(ui("vectorSource"), false);
   const [query, setQuery] = useUiState(ui("search"), "");
+  // Ignored (.env, build output) and dotfiles are noise most of the time; one
+  // toggle brings them back. Changed files always show, whatever the mode.
+  const [showHidden, setShowHidden] = useUiState(ui("showHidden"), false);
   const [collapsed, setCollapsed] = useUiSet(ui(pathId, "collapsedGroups"));
   // Pane sizes in px — dragged by the user, remembered like every other bit of
   // tab state. Height is for the Changes block; the rest of the column flexes.
@@ -397,8 +432,9 @@ export function DiffTab({ project }: { project: Project }) {
     refetchInterval: panelActive ? 20000 : false,
   });
 
-  const changes = status?.files ?? [];
+  const changes = useMemo(() => status?.files ?? [], [status?.files]);
   const changedSet = new Set(changes.map((f) => f.path));
+  const statusMap = useMemo(() => new Map(changes.map((f) => [f.path, f.status])), [changes]);
   /** An added image has no HEAD side, a deleted one has no worktree side. */
   const changeStatusOf = (path: string) => changes.find((f) => f.path === path)?.status ?? "";
   // A restored selection can point at a file that has since been committed or
@@ -417,10 +453,12 @@ export function DiffTab({ project }: { project: Project }) {
   });
   // One flat list so the tree keeps its own sort; the set is what dims them.
   const ignoredSet = useMemo(() => new Set(tree?.ignored ?? []), [tree?.ignored]);
-  const treeFiles = useMemo(
-    () => [...(tree?.files ?? []), ...(tree?.ignored ?? [])].sort(),
-    [tree?.files, tree?.ignored],
-  );
+  const treeFiles = useMemo(() => {
+    const all = [...(tree?.files ?? []), ...(tree?.ignored ?? [])].sort();
+    if (showHidden) return all;
+    return all.filter((f) => statusMap.has(f) || (!ignoredSet.has(f) && !isHiddenPath(f)));
+  }, [tree?.files, tree?.ignored, showHidden, ignoredSet, statusMap]);
+  const hiddenCount = (tree?.files.length ?? 0) + (tree?.ignored.length ?? 0) - treeFiles.length;
 
   // Debounced so a five-letter word doesn't run five greps over the repo.
   const [debouncedQuery, setDebouncedQuery] = useState(query);
@@ -1128,10 +1166,10 @@ export function DiffTab({ project }: { project: Project }) {
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Commit message"
               rows={2}
-              className="m3-body-sm w-full resize-y rounded-md px-2.5 py-1.5 font-mono placeholder:text-ink-faint border border-outline/45 bg-white/3 text-ink transition-[border-color,background-color] duration-200 ease-emphasized hover:border-outline/80 focus:border-primary focus:outline-none"
+              className="m3-body-sm w-full resize-y rounded-lg border border-transparent bg-black/18 px-2.5 py-1.5 font-mono text-ink transition-[border-color,background-color] duration-200 ease-emphasized placeholder:text-ink-faint hover:bg-black/26 focus:border-primary/70 focus:outline-none"
             />
-            <div className="flex items-center gap-2">
-              <label className="flex cursor-pointer items-center gap-1 m3-label-sm text-ink-muted">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <label className="mr-auto flex cursor-pointer items-center gap-1 m3-label-sm text-ink-muted">
                 <input
                   type="checkbox"
                   checked={amend}
@@ -1140,8 +1178,11 @@ export function DiffTab({ project }: { project: Project }) {
                 />
                 Amend
               </label>
-              <span className="ml-auto m3-label-sm text-ink-faint">
-                {checkedFiles.length}/{changes.length} files
+              <span
+                title={`${checkedFiles.length} of ${changes.length} changed files ticked for this commit`}
+                className="m3-label-sm whitespace-nowrap text-ink-faint"
+              >
+                {checkedFiles.length}/{changes.length}
               </span>
               <Button size="sm" disabled={!canCommit} onClick={() => doCommit.mutate(false)}>
                 <Check size={16} /> Commit
@@ -1177,35 +1218,43 @@ export function DiffTab({ project }: { project: Project }) {
         <Splitter axis="y" size={changesHeight} onResize={setChangesHeight} min={140} max={700} />
 
         {/* Bottom: project files ⟷ history */}
-        <div className="flex items-center gap-1 px-3 pt-1.5 pb-0.5">
-          {(["files", "history"] as const).map((v) => (
-            <button
-              key={v}
-              onClick={() => setBottomView(v)}
-              className={cn(
-                "m3-label-sm cursor-pointer rounded-pill px-2.5 py-1 font-bold tracking-wide uppercase",
-                "transition-colors duration-150",
-                bottomView === v
-                  ? "bg-inverse-surface text-on-inverse-surface"
-                  : "text-ink-faint hover:text-ink-muted",
-              )}
-            >
-              {v === "files" ? `Project files${tree?.truncated ? " (truncated)" : ""}` : "History"}
-            </button>
-          ))}
+        <div className="flex items-center gap-2 px-3 pt-1.5 pb-0.5">
+          <div className="segment p-0.5">
+            {(["files", "history"] as const).map((v) => (
+              <button
+                key={v}
+                onClick={() => setBottomView(v)}
+                className={cn(
+                  "m3-label-md cursor-pointer rounded-lg px-2.5 py-1 font-semibold",
+                  "transition-colors duration-150",
+                  bottomView === v
+                    ? "bg-inverse-surface text-on-inverse-surface"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {v === "files"
+                  ? `Project files${tree?.truncated ? " (truncated)" : ""}`
+                  : "History"}
+              </button>
+            ))}
+          </div>
           {bottomView === "files" && (
             <div className="relative ml-auto min-w-0 flex-1">
               <Search
                 size={16}
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-faint"
+                className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-ink-faint"
               />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-                placeholder="Find file or text…"
+                placeholder="Find…"
                 title="Matches file paths and, from two characters up, file contents"
-                className="m3-body-sm h-7 w-full rounded-pill border border-outline/40 bg-white/3 pr-7 pl-8 text-ink placeholder:text-ink-faint focus:border-primary focus:outline-none"
+                className={cn(
+                  "m3-body-sm h-7 w-full min-w-16 rounded-pill border border-transparent bg-black/18 pl-7 text-ink placeholder:text-ink-faint focus:border-primary/70 focus:outline-none",
+                  // Room for the clear button only once there is something to clear.
+                  query ? "pr-7" : "pr-2",
+                )}
               />
               {query && (
                 <button
@@ -1217,6 +1266,25 @@ export function DiffTab({ project }: { project: Project }) {
                 </button>
               )}
             </div>
+          )}
+          {bottomView === "files" && (
+            <button
+              onClick={() => setShowHidden(!showHidden)}
+              aria-pressed={showHidden}
+              title={
+                showHidden
+                  ? "Showing ignored & hidden files — click to hide them"
+                  : `Show ignored & hidden files${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}`
+              }
+              className={cn(
+                "grid size-7 shrink-0 cursor-pointer place-items-center rounded-pill transition-colors duration-150",
+                showHidden
+                  ? "bg-inverse-surface text-on-inverse-surface"
+                  : "text-ink-muted hover:bg-white/8 hover:text-ink",
+              )}
+            >
+              {showHidden ? <Eye size={16} /> : <EyeOff size={16} />}
+            </button>
           )}
         </div>
         <div ref={bottomScroll} className="min-h-0 flex-1 overflow-y-auto p-1.5 pt-0.5">
@@ -1233,7 +1301,7 @@ export function DiffTab({ project }: { project: Project }) {
               files={treeFiles}
               ignored={ignoredSet}
               selected={fileSelected ?? changeSelected}
-              changed={changedSet}
+              statuses={statusMap}
               reveal={reveal}
               // Tree clicks always preview the file; the Changes list is where diffs open.
               onOpen={(path) => setSelected({ type: "file", path })}
@@ -1511,9 +1579,12 @@ export function DiffTab({ project }: { project: Project }) {
               ) : (
                 <FileView
                   file={fileContent}
-                  imageSrc={
-                    fileSelected && isImagePath(fileSelected)
-                      ? rawSrc(project.id, pathId, fileSelected, "worktree")
+                  media={
+                    fileSelected && previewKind(fileSelected) !== "text"
+                      ? {
+                          kind: previewKind(fileSelected),
+                          src: rawSrc(project.id, pathId, fileSelected, "worktree"),
+                        }
                       : null
                   }
                 />
