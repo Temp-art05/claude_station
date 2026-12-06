@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { WORKTREES_DIR } from "../lib/data-dir";
 import { realish } from "../lib/path-compare";
@@ -363,6 +371,16 @@ export interface BranchInfo {
   behind: number;
 }
 
+/** The repo's shared .git directory: the same for every worktree of one clone. */
+export function gitCommonDir(cwd: string): string | null {
+  try {
+    // realpath: a worktree reports /private/var/… where the main checkout says /var/….
+    return realpathSync(resolve(cwd, git(cwd, ["rev-parse", "--git-common-dir"]).trim()));
+  } catch {
+    return null;
+  }
+}
+
 /** First line of `git status -sb`: "## main...origin/main [ahead 1, behind 2]". */
 export function branchInfo(cwd: string): BranchInfo | null {
   if (!isGitRepo(cwd)) return null;
@@ -571,12 +589,12 @@ export function branches(cwd: string): Branches {
     .split("\n")
     .filter((r) => r && !r.endsWith("/HEAD"));
   const gitDir = git(cwd, ["rev-parse", "--git-dir"]).trim();
-  const inProgress = existsSync(join(cwd, gitDir, "rebase-merge")) ||
-    existsSync(join(cwd, gitDir, "rebase-apply"))
-    ? ("rebase" as const)
-    : existsSync(join(cwd, gitDir, "MERGE_HEAD"))
-      ? ("merge" as const)
-      : null;
+  const inProgress =
+    existsSync(join(cwd, gitDir, "rebase-merge")) || existsSync(join(cwd, gitDir, "rebase-apply"))
+      ? ("rebase" as const)
+      : existsSync(join(cwd, gitDir, "MERGE_HEAD"))
+        ? ("merge" as const)
+        : null;
   return { current, local, remote, inProgress };
 }
 

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, schema } from "../db";
 import { newId, nowIso } from "../lib/id";
 import { assertPathAllowed, badRequest } from "../lib/path-safety";
+import { maybeAutoFetch } from "../services/autoFetch";
 import { checkpointsForShas, recordAppCommit } from "../services/checkpoints";
 import { resolveTree } from "../services/git-paths";
 import { lastTurnOfSession } from "../services/session-ledger";
@@ -11,6 +12,7 @@ import {
   abortInProgress,
   addFiles,
   branchInfo,
+  gitCommonDir,
   branches,
   checkout,
   commit,
@@ -84,7 +86,11 @@ export function gitRoutes(app: FastifyInstance): void {
     const { id } = idParam.parse(req.params);
     const q = treeQuery.parse(req.query ?? {});
     const cwd = resolveTree(id, q);
-    return { cwd, isRepo: isGitRepo(cwd), branch: branchInfo(cwd), files: status(cwd) };
+    const branch = branchInfo(cwd);
+    // Keep ahead/behind honest: refresh origin/* in the background (throttled),
+    // the way the IDE does. Worktrees of one repo share the fetch.
+    if (branch) maybeAutoFetch(gitCommonDir(cwd) ?? cwd, cwd);
+    return { cwd, isRepo: isGitRepo(cwd), branch, files: status(cwd) };
   });
 
   /** Every file the project tree shows: tracked + untracked, .gitignore respected. */
