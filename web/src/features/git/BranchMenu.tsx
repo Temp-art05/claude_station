@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { ideIcon } from "./ide/ideIcons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
-  ChevronDown,
   ChevronRight,
   Folder,
-  GitBranch,
   GitMerge,
   ListRestart,
   Plus,
@@ -275,14 +274,14 @@ export function BranchMenu({ projectId, pathId, onChanged, onNotice }: Props) {
     <div ref={boxRef} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full cursor-pointer items-center gap-1.5 rounded-md border border-hairline px-2 py-1 m3-label-sm text-ink-muted hover:border-hairline-strong hover:text-ink"
+        className="flex h-[30px] max-w-full cursor-pointer items-center gap-1.5 rounded-lg px-2 font-medium text-(--ide-fg) hover:bg-(--ide-hover-strong)"
         title="Branch operations"
       >
-        <GitBranch size={16} className="text-accent" />
-        <span className="min-w-0 flex-1 truncate text-left font-mono">
+        <img src={ideIcon("branch")} alt="" className="ide-ico" />
+        <span className="min-w-0 flex-1 truncate text-left">
           {run.isPending ? "working…" : current}
         </span>
-        <ChevronDown size={16} />
+        <img src={ideIcon("chevronDown")} alt="" className="ide-ico" />
       </button>
 
       {data?.inProgress && (
@@ -298,7 +297,7 @@ export function BranchMenu({ projectId, pathId, onChanged, onNotice }: Props) {
       )}
 
       {open && (
-        <div className="absolute left-0 z-20 mt-1 w-72 rounded-lg border border-hairline-strong bg-surface-2 p-2 shadow-xl backdrop-blur-md">
+        <div className="absolute left-0 z-30 mt-1 w-80 rounded-xl border border-[#43454a] bg-[#2b2d30] p-2 shadow-[0_8px_24px_rgb(0_0_0/45%)]">
           <input
             autoFocus
             value={filter}

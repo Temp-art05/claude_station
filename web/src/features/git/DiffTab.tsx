@@ -1,33 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Code,
-  Columns2,
-  Eye,
-  EyeOff,
-  FileDiff,
-  FilePlus,
-  FileText,
-  FolderPlus,
-  LocateFixed,
-  Pencil,
-  RotateCcw,
-  Rows3,
-  Search,
-  Trash2,
-  X,
-} from "@/components/ui/icons";
+import { FileText } from "@/components/ui/icons";
 import type { Project } from "@claude-station/shared";
 import { useConfirm } from "@/components/ui/confirm";
-import { Select } from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/card";
 import { Splitter } from "@/components/ui/Splitter";
 import { usePanelActive } from "@/components/KeepAlive";
 import { api, ApiError } from "@/lib/api";
@@ -39,6 +14,19 @@ import { AUTOSAVE_MS, shouldAutosave } from "./autosave";
 import { BranchMenu } from "./BranchMenu";
 import { androidVectorToSvg, svgDataUrl } from "./androidVector";
 import { FileTree } from "./FileTree";
+import "./ide/ide.css";
+import {
+  Balloon,
+  EditorTabs,
+  FileIco,
+  IdeButton,
+  Ico,
+  StripeButton,
+  ToolButton,
+  ToolHeader,
+  statusTone,
+  type EditorTab,
+} from "./ide/IdeParts";
 import { isHiddenPath, previewKind, type PreviewKind } from "./fileKinds";
 import { MarkdownView } from "./MarkdownView";
 import { SideBySideDiff, splitHunks } from "./SideBySideDiff";
@@ -96,14 +84,6 @@ interface Changelist {
   name: string;
   files: string[];
 }
-
-const STATUS_TONE: Record<string, string> = {
-  M: "text-warn",
-  A: "text-ok",
-  "?": "text-ok",
-  D: "text-err",
-  R: "text-accent",
-};
 
 /** Untracked in porcelain v1. Everything else is a change git already knows about. */
 const isUntracked = (status: string) => status === "??" || status === "?";
@@ -384,7 +364,19 @@ export function DiffTab({ project }: { project: Project }) {
   const [message, setMessage] = useUiDraft(ui(pathId, "commitMessage"));
   const [amend, setAmend] = useUiState(ui("amend"), false);
   const [sideBySide, setSideBySide] = useUiState(ui("sideBySide"), true);
-  const [bottomView, setBottomView] = useUiState<"files" | "history">(ui("bottomView"), "files");
+  // Android Studio layout: one tool window on the left (Project or Commit), the
+  // Git log docked at the bottom, and the editor holding several files as tabs.
+  const [leftTool, setLeftTool] = useUiState<"project" | "commit" | null>(ui("leftTool"), "commit");
+  const [gitOpen, setGitOpen] = useUiState(ui("gitPanel"), false);
+  const [gitHeight, setGitHeight] = useUiState(ui("gitHeight"), 280);
+  const [storedTabs, setTabs] = useUiState<NonNullable<Selection>[]>(ui(pathId, "tabs"), []);
+  const [logCommit, setLogCommit] = useUiState<{ hash: string; subject: string } | null>(
+    ui(pathId, "logCommit"),
+    null,
+  );
+  const [logFilter, setLogFilter] = useState("");
+  const [bulk, setBulk] = useState<{ mode: "expand" | "collapse"; nonce: number } | null>(null);
+  const [cursor, setCursor] = useState<{ line: number; col: number } | null>(null);
   const [mdSource, setMdSource] = useUiState(ui("mdSource"), false); // .md: preview ⟷ source
   // Same idea for the two file types a browser can draw but not read usefully.
   const [vectorSource, setVectorSource] = useUiState(ui("vectorSource"), false);
@@ -396,7 +388,6 @@ export function DiffTab({ project }: { project: Project }) {
   // Pane sizes in px — dragged by the user, remembered like every other bit of
   // tab state. Height is for the Changes block; the rest of the column flexes.
   const [colWidth, setColWidth] = useUiState(ui("colWidth"), 320);
-  const [changesHeight, setChangesHeight] = useUiState(ui("changesHeight"), 260);
   // Transient by design: a one-shot scroll target and a toast. Both *should*
   // die with the panel — restoring either would be noise, not continuity.
   const [reveal, setReveal] = useState<{ path: string; nonce: number } | null>(null);
@@ -418,7 +409,8 @@ export function DiffTab({ project }: { project: Project }) {
   // KeepAlive covers tab switches; these cover leaving the project entirely,
   // which still unmounts the panel.
   const changesScroll = useScrollMemory<HTMLDivElement>(ui(pathId, "scroll", "changes"));
-  const bottomScroll = useScrollMemory<HTMLDivElement>(ui(pathId, "scroll", bottomView));
+  const treeScroll = useScrollMemory<HTMLDivElement>(ui(pathId, "scroll", "files"));
+  const logScroll = useScrollMemory<HTMLDivElement>(ui(pathId, "scroll", "history"));
 
   const statusKey = ["git-status", project.id, pathId];
   const { data: status } = useQuery({
@@ -445,6 +437,27 @@ export function DiffTab({ project }: { project: Project }) {
     storedSelection?.type === "change" && status && !changedSet.has(storedSelection.path)
       ? null
       : storedSelection;
+
+  // ── Editor tabs ────────────────────────────────────────────────────────────
+  const tabKey = (t: NonNullable<Selection>) =>
+    t.type === "commit" ? `commit:${t.hash}:${t.file ?? ""}` : `${t.type}:${t.path}`;
+  // A diff tab for a file since committed or reverted drops out, like the selection.
+  const tabs = storedTabs.filter(
+    (t) => !(t.type === "change" && status && !changedSet.has(t.path)),
+  );
+  const activeKey = selected ? tabKey(selected) : null;
+  /** Show something in the editor, opening a tab for it the first time. */
+  const openTab = (sel: NonNullable<Selection>) => {
+    setSelected(sel);
+    if (!storedTabs.some((t) => tabKey(t) === tabKey(sel))) setTabs([...storedTabs, sel]);
+  };
+  const closeTab = (key: string) => {
+    const i = tabs.findIndex((t) => tabKey(t) === key);
+    setTabs(storedTabs.filter((t) => tabKey(t) !== key));
+    if (key !== activeKey) return;
+    const rest = tabs.filter((t) => tabKey(t) !== key);
+    setSelected(rest[Math.min(i, rest.length - 1)] ?? null);
+  };
 
   const { data: tree } = useQuery({
     queryKey: ["git-tree", project.id, pathId],
@@ -480,7 +493,7 @@ export function DiffTab({ project }: { project: Project }) {
     queryKey: ["git-log", project.id, pathId],
     queryFn: () =>
       api.get<{ commits: LogEntry[] }>(`/api/projects/${project.id}/git/log?pathId=${pathId}`),
-    enabled: !!pathId && bottomView === "history",
+    enabled: !!pathId && gitOpen,
   });
 
   const changelistKey = ["git-changelists", project.id, pathId];
@@ -524,12 +537,12 @@ export function DiffTab({ project }: { project: Project }) {
 
   const commitSel = selected?.type === "commit" ? selected : null;
   const { data: commitFilesData } = useQuery({
-    queryKey: ["git-commit-files", project.id, pathId, commitSel?.hash],
+    queryKey: ["git-commit-files", project.id, pathId, logCommit?.hash],
     queryFn: () =>
       api.get<{ files: { path: string; status: string }[] }>(
-        `/api/projects/${project.id}/git/commit-files?pathId=${pathId}&hash=${commitSel!.hash}`,
+        `/api/projects/${project.id}/git/commit-files?pathId=${pathId}&hash=${logCommit!.hash}`,
       ),
-    enabled: !!pathId && !!commitSel,
+    enabled: !!pathId && gitOpen && !!logCommit,
   });
   const { data: commitPatch } = useQuery({
     queryKey: ["git-show", project.id, pathId, commitSel?.hash, commitSel?.file],
@@ -862,89 +875,82 @@ export function DiffTab({ project }: { project: Project }) {
     if (path) moveFiles.mutate({ clId, paths: [path] });
   };
 
-  const fileRow = (f: { path: string; status: string }, group: string) => (
-    <div
-      key={f.path}
-      draggable={!isUntracked(f.status)}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DND_MIME, f.path);
-        e.dataTransfer.effectAllowed = "move";
-      }}
-      className={cn(
-        "group flex items-center gap-1.5 rounded-md px-1.5 py-0.5",
-        changeSelected === f.path
-          ? "bg-secondary-container text-on-secondary-container"
-          : "hover:bg-white/6",
-      )}
-    >
-      <input
-        type="checkbox"
-        checked={!unchecked.has(f.path)}
-        onChange={() => toggleCheck(f.path)}
-        className="shrink-0 accent-(--color-accent)"
-      />
-      <span
+  const logCheckpointId = logCommit
+    ? (history?.commits.find((c) => c.hash === logCommit.hash)?.checkpoint?.id ?? null)
+    : null;
+
+  const rollbackFiles = (paths: string[]) => {
+    if (paths.length === 0) return;
+    const what = paths.length === 1 ? paths[0] : `${paths.length} files`;
+    void confirm({
+      title: `Rollback ${what}?`,
+      body: "Local changes are discarded. This cannot be undone.",
+      confirmLabel: "Rollback",
+      tone: "danger",
+    }).then((ok) => ok && revert.mutate(paths));
+  };
+
+  // Success balloons fade on their own; a failure stays until it is read.
+  useEffect(() => {
+    if (notice?.tone !== "ok") return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const fileRow = (f: { path: string; status: string }, group: string) => {
+    const name = f.path.split("/").pop()!;
+    const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
+    return (
+      <div
+        key={f.path}
+        draggable={!isUntracked(f.status)}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DND_MIME, f.path);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onClick={() => openTab({ type: "change", path: f.path })}
+        onDoubleClick={() => openTab({ type: "file", path: f.path })}
+        title={`${f.path} — click: diff · double-click: open file`}
         className={cn(
-          "w-3 shrink-0 text-center font-mono m3-label-sm font-bold",
-          STATUS_TONE[f.status[0] ?? ""] ?? "text-ink-muted",
+          "group flex h-6 cursor-pointer items-center gap-1.5 rounded-md pr-1 pl-[42px]",
+          changeSelected === f.path ? "bg-[#2e436e]" : "hover:bg-(--ide-hover)",
         )}
       >
-        {f.status}
-      </span>
-      <button
-        onClick={() => setSelected({ type: "change", path: f.path })}
-        className="min-w-0 flex-1 cursor-pointer truncate text-left font-mono m3-label-sm"
-        title={f.path}
-      >
-        <span className="text-ink">{f.path.split("/").pop()}</span>
-        {f.path.includes("/") && (
-          <span className="text-ink-faint">
-            {"  "}
-            {f.path.slice(0, f.path.lastIndexOf("/"))}
-          </span>
-        )}
-      </button>
-      {group === "unversioned" ? (
-        <>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-5 w-5 shrink-0 opacity-0 group-hover:opacity-100"
-            title="Add to VCS"
-            onClick={() => addToVcs.mutate([f.path])}
-          >
-            <FilePlus size={16} />
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="h-5 w-5 shrink-0 opacity-0 group-hover:opacity-100"
-            title="Delete from disk (Del)"
-            onClick={() => askDelete([f.path])}
-          >
-            <Trash2 size={16} />
-          </Button>
-        </>
-      ) : (
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-5 w-5 shrink-0 opacity-0 group-hover:opacity-100"
-          title="Rollback — discard changes to this file"
-          onClick={() => {
-            void confirm({
-              title: `Discard local changes to ${f.path}?`,
-              body: "This cannot be undone.",
-              confirmLabel: "Discard",
-              tone: "danger",
-            }).then((ok) => ok && revert.mutate([f.path]));
-          }}
+        <input
+          type="checkbox"
+          checked={!unchecked.has(f.path)}
+          onChange={() => toggleCheck(f.path)}
+          onClick={(e) => e.stopPropagation()}
+        />
+        <FileIco path={f.path} />
+        <span
+          className={cn("shrink-0", f.status.includes("D") && "line-through")}
+          style={{ color: statusTone(f.status) }}
         >
-          <RotateCcw size={16} />
-        </Button>
-      )}
-    </div>
-  );
+          {name}
+        </span>
+        {dir && <span className="min-w-0 truncate text-(--ide-fg-faint)">{dir}</span>}
+        <span className="ml-auto flex shrink-0 opacity-0 group-hover:opacity-100">
+          {group === "unversioned" ? (
+            <>
+              <ToolButton icon="add" title="Add to VCS" onClick={() => addToVcs.mutate([f.path])} />
+              <ToolButton
+                icon="remove"
+                title="Delete from disk (Del)"
+                onClick={() => askDelete([f.path])}
+              />
+            </>
+          ) : (
+            <ToolButton
+              icon="vcs-revert"
+              title="Rollback — discard changes to this file"
+              onClick={() => rollbackFiles([f.path])}
+            />
+          )}
+        </span>
+      </div>
+    );
+  };
 
   const groupHeader = (
     id: string,
@@ -958,681 +964,857 @@ export function DiffTab({ project }: { project: Project }) {
     const isCollapsed = collapsed.has(id);
     return (
       <div
+        onClick={() => toggleCollapsed(id)}
         className={cn(
-          "group/hdr flex items-center gap-1.5 rounded-md px-1.5 py-1",
-          dragOver === id && "bg-accent/15 ring-1 ring-accent/40",
+          "group/hdr flex h-6 cursor-pointer items-center gap-1.5 rounded-md pr-1 pl-1",
+          dragOver === id
+            ? "bg-(--ide-select-soft) ring-1 ring-(--ide-accent)"
+            : "hover:bg-(--ide-hover)",
         )}
       >
-        <button
-          onClick={() => toggleCollapsed(id)}
-          className="cursor-pointer text-ink-faint hover:text-ink"
-          title={isCollapsed ? "Expand" : "Collapse"}
-        >
-          {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-        </button>
+        <Ico name={isCollapsed ? "chevronRight" : "chevronDown"} />
         <TriCheckbox
           checked={allChecked}
           indeterminate={!allChecked && someChecked}
           onToggle={() => toggleGroup(paths, allChecked)}
           title={allChecked ? "Uncheck all in this group" : "Check all in this group"}
         />
-        <span className="min-w-0 flex-1 truncate m3-label-md font-medium text-ink">{name}</span>
-        <Badge>{files.length}</Badge>
-        {extra}
+        <span className="min-w-0 truncate font-semibold">{name}</span>
+        <span className="shrink-0 text-(--ide-fg-faint)">
+          {files.length} {files.length === 1 ? "file" : "files"}
+        </span>
+        <span className="ml-auto flex shrink-0" onClick={(e) => e.stopPropagation()}>
+          {extra}
+        </span>
       </div>
     );
   };
 
-  return (
-    <div className="flex h-full min-h-0">
-      {/* ── Left: repo + branch, changes + commit, files / history ────────── */}
-      <div className="flex shrink-0 flex-col border-r border-edge" style={{ width: colWidth }}>
-        <div className="space-y-1.5 border-b border-hairline p-3 pb-2">
-          <Select
-            className="w-full"
-            value={pathId}
-            // Selection, unchecks and commit message are keyed by repo path, so
-            // switching repos reveals that repo's own state instead of clearing.
-            onChange={setPathId}
-            options={project.paths.map((p) => ({ value: p.id, label: p.label }))}
+  // ── Editor tab strip ───────────────────────────────────────────────────────
+  const editorTabs: EditorTab[] = tabs.map((t) => {
+    const path = t.type === "commit" ? (t.file ?? t.subject) : t.path;
+    const name = path.split("/").pop() ?? path;
+    if (t.type === "file") {
+      return { key: tabKey(t), path, label: name, tone: statusTone(statusMap.get(t.path)) };
+    }
+    if (t.type === "change") {
+      return {
+        key: tabKey(t),
+        path,
+        label: name,
+        kind: "Diff",
+        tone: statusTone(statusMap.get(t.path)),
+      };
+    }
+    return { key: tabKey(t), path, label: `${name} @ ${t.hash.slice(0, 7)}`, kind: "Diff" };
+  });
+
+  const repoLabel = project.paths.find((p) => p.id === pathId)?.label ?? "repo";
+  const activePath =
+    selected?.type === "commit" ? (selected.file ?? null) : (selected?.path ?? null);
+  const visibleCommits = (history?.commits ?? []).filter((c) => {
+    const q = logFilter.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.subject.toLowerCase().includes(q) ||
+      c.hash.startsWith(q) ||
+      c.author.toLowerCase().includes(q)
+    );
+  });
+
+  // Context actions for the active editor tab, at the right end of the tab strip.
+  const tabActions = selected ? (
+    <>
+      {selected.type === "file" && fileContent && !editable && (
+        <span className="mr-1 text-(--ide-fg-faint)">
+          {fileContent.binary ? "Read-only (binary)" : "Read-only (over 1 MB)"}
+        </span>
+      )}
+      {selected.type === "file" && (isSvg || vector) && (
+        <>
+          <ToolButton
+            icon="editorOnly"
+            title="Source"
+            active={vectorSource}
+            onClick={() => setVectorSource(true)}
           />
-          <div className="flex items-center gap-1.5">
-            <div className="min-w-0 flex-1">
-              <BranchMenu
-                projectId={project.id}
-                pathId={pathId}
-                onChanged={refreshAll}
-                onNotice={(tone, text) => setNotice({ tone, text })}
-              />
+          <ToolButton
+            icon="previewOnly"
+            title="Preview"
+            active={!vectorSource}
+            onClick={() => setVectorSource(false)}
+          />
+        </>
+      )}
+      {selected.type === "file" && selected.path.toLowerCase().endsWith(".md") && (
+        <>
+          <ToolButton
+            icon="editorOnly"
+            title="Source"
+            active={mdSource}
+            onClick={() => setMdSource(true)}
+          />
+          <ToolButton
+            icon="previewOnly"
+            title="Preview"
+            active={!mdSource}
+            onClick={() => setMdSource(false)}
+          />
+        </>
+      )}
+      {selected.type !== "commit" && (
+        <ToolButton
+          icon="locate"
+          title="Select in Project view"
+          onClick={() => {
+            setLeftTool("project");
+            setBulk(null);
+            setReveal((prev) => ({ path: selected.path, nonce: (prev?.nonce ?? 0) + 1 }));
+          }}
+        />
+      )}
+    </>
+  ) : null;
+
+  // ── Editor body ────────────────────────────────────────────────────────────
+  const editorBody = commitSel ? (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-(--ide-frame) px-3">
+        <span className="ide-code text-(--ide-link)!">{commitSel.hash.slice(0, 10)}</span>
+        <span className="min-w-0 truncate">{commitSel.subject}</span>
+        {commitSel.file && (
+          <span className="ml-auto truncate text-(--ide-fg-faint)">{commitSel.file}</span>
+        )}
+      </div>
+      {commitCheckpointId && (
+        <CheckpointStrip projectId={project.id} checkpointId={commitCheckpointId} pathId={pathId} />
+      )}
+      <div className="min-h-0 flex-1">
+        {commitSel.file ? (
+          commitPatch ? (
+            <SideBySideDiff patch={commitPatch.patch} />
+          ) : (
+            <p className="p-4 text-(--ide-fg-faint)">Loading…</p>
+          )
+        ) : (
+          <p className="p-4 text-(--ide-fg-faint)">Pick a file of this commit in the Git log.</p>
+        )}
+      </div>
+    </div>
+  ) : fileSelected ? (
+    fileContent ? (
+      vectorPreview ? (
+        <VectorPane
+          src={
+            isSvg ? rawSrc(project.id, pathId, fileSelected, "worktree") : svgDataUrl(vector!.svg)
+          }
+          note={
+            vector?.unresolvedColors
+              ? "Colours point at @color/… resources this file does not carry — drawn in the pane's text colour."
+              : undefined
+          }
+        />
+      ) : fileSelected.toLowerCase().endsWith(".md") && !mdSource && !fileContent.binary ? (
+        <MarkdownView source={fileContent.content} />
+      ) : editable ? (
+        <div className="flex h-full min-h-0 flex-col">
+          {conflicted && (
+            <div className="flex h-9 shrink-0 items-center gap-2 bg-[#44321d] px-3">
+              <span className="min-w-0 flex-1 text-[#e8c48a]">
+                This file changed on disk while you were editing it.
+              </span>
+              <IdeButton
+                title="Throw away your edits and load the version on disk"
+                onClick={() => dropBuffer(fileSelected)}
+              >
+                Reload from Disk
+              </IdeButton>
+              <IdeButton
+                primary
+                title="Keep your edits and overwrite what is on disk"
+                onClick={() => commitEdit(fileContent.hash)}
+              >
+                Keep My Changes
+              </IdeButton>
             </div>
-            {status?.branch && status.branch.ahead > 0 && (
-              <span className="inline-flex shrink-0 items-center m3-label-sm text-ok">
-                <ArrowUp size={16} />
-                {status.branch.ahead}
-              </span>
-            )}
-            {status?.branch && status.branch.behind > 0 && (
-              <span className="inline-flex shrink-0 items-center m3-label-sm text-warn">
-                <ArrowDown size={16} />
-                {status.branch.behind}
-              </span>
-            )}
+          )}
+          <div className="min-h-0 flex-1">
+            <Suspense fallback={<p className="p-4 text-(--ide-fg-faint)">Loading editor…</p>}>
+              {/* Keyed on the path ALONE. Including the content hash meant
+                  every autosave changed the key and remounted the editor,
+                  throwing caret and scroll position back to the top.
+                  Content updates are pushed in as a transaction instead. */}
+              <FileEditor
+                key={fileSelected}
+                path={fileSelected}
+                doc={editorText}
+                onChange={onEditorChange}
+                onSave={() => commitEdit()}
+                onCursor={(line, col) => setCursor({ line, col })}
+              />
+            </Suspense>
           </div>
         </div>
-
-        {/* Changes + commit box */}
-        <div
-          className="flex shrink-0 flex-col border-b border-hairline"
-          style={{ height: changesHeight }}
-        >
-          <div className="flex items-center gap-1.5 px-3 py-1.5">
-            <TriCheckbox
-              checked={changes.length > 0 && checkedFiles.length === changes.length}
-              indeterminate={checkedFiles.length > 0 && checkedFiles.length < changes.length}
-              onToggle={() =>
-                toggleGroup(
-                  changes.map((f) => f.path),
-                  checkedFiles.length === changes.length,
-                )
-              }
-              title="Check / uncheck every file"
+      ) : (
+        <FileView
+          file={fileContent}
+          media={
+            previewKind(fileSelected) !== "text"
+              ? {
+                  kind: previewKind(fileSelected),
+                  src: rawSrc(project.id, pathId, fileSelected, "worktree"),
+                }
+              : null
+          }
+        />
+      )
+    ) : (
+      <p className="p-4 text-(--ide-fg-faint)">Loading…</p>
+    )
+  ) : changeSelected ? (
+    <div className="flex h-full min-h-0 flex-col">
+      {/* The diff viewer's own toolbar, as in the IDE. */}
+      <div className="flex h-9 shrink-0 items-center gap-0.5 border-b border-(--ide-frame) px-2">
+        <ToolButton
+          icon="splitVertically"
+          title="Side-by-side viewer"
+          active={sideBySide}
+          onClick={() => setSideBySide(true)}
+        />
+        <ToolButton
+          icon="editorOnly"
+          title="Unified viewer"
+          active={!sideBySide}
+          onClick={() => setSideBySide(false)}
+        />
+        <span className="mx-1 h-4 w-px bg-(--ide-border)" />
+        <ToolButton
+          icon="edit"
+          title="Jump to Source — open this file in the editor"
+          onClick={() => openTab({ type: "file", path: changeSelected })}
+        />
+        {!isUntracked(changeStatusOf(changeSelected)) && (
+          <ToolButton
+            icon="vcs-revert"
+            title="Rollback this file"
+            onClick={() => rollbackFiles([changeSelected])}
+          />
+        )}
+        <span className="ml-2 min-w-0 truncate text-(--ide-fg-muted)">
+          {/* Which turn last wrote this file — nothing shown when none did. */}
+          <LedgerAttribution
+            projectId={project.id}
+            repoPath={project.paths.find((p) => p.id === pathId)?.path}
+            relPath={changeSelected}
+          />
+        </span>
+        <span className="ml-auto shrink-0 text-(--ide-fg-faint)">HEAD ↔ Local</span>
+      </div>
+      <div className="min-h-0 flex-1">
+        {isImagePath(changeSelected) ? (
+          // git's patch for an image says "Binary files differ" and nothing else.
+          // Two panes side by side is the review a person can actually do.
+          <div className="flex h-full min-h-0 divide-x divide-(--ide-frame)">
+            <ImagePane
+              src={rawSrc(project.id, pathId, changeSelected, "head")}
+              label="HEAD"
+              missing={isUntracked(changeStatusOf(changeSelected))}
             />
-            <button
-              onClick={() => setSelected(null)}
-              className={cn(
-                "flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-xs font-medium",
-                selected === null
-                  ? "bg-secondary-container text-on-secondary-container"
-                  : "hover:bg-white/6",
-              )}
-            >
-              All changes
-              <Badge>{changes.length}</Badge>
-              {status && !status.isRepo && <span className="text-ink-faint">not a repo</span>}
-            </button>
-            {/* No dot = the watcher never came up and the 20s poll is carrying
-                the tab. Worth showing: it explains a laggy list. */}
-            {!watching && panelActive && (
-              <span
-                className="shrink-0 m3-label-sm text-ink-faint"
-                title="Live watch unavailable — refreshing every 20s"
-              >
-                poll
-              </span>
-            )}
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-5 w-5 shrink-0"
-              title="New changelist"
-              onClick={() => {
-                const name = prompt("Changelist name")?.trim();
-                if (name) createList.mutate(name);
+            <ImagePane
+              src={rawSrc(project.id, pathId, changeSelected, "worktree")}
+              label="Local"
+              missing={changeStatusOf(changeSelected).includes("D")}
+            />
+          </div>
+        ) : !diff ? (
+          <p className="p-4 text-(--ide-fg-faint)">Loading…</p>
+        ) : sideBySide ? (
+          <SideBySideDiff
+            patch={diff.patch}
+            onRevertHunk={(i) => {
+              const patch = splitHunks(diff.patch)[i];
+              if (!patch) return;
+              void confirm({
+                title: "Rollback this hunk?",
+                body: "The change is discarded from your working tree.",
+                confirmLabel: "Rollback",
+                tone: "danger",
+              }).then((ok) => ok && revertHunk.mutate(patch));
+            }}
+          />
+        ) : (
+          <UnifiedDiff patch={diff.patch} />
+        )}
+      </div>
+    </div>
+  ) : changes.length > 0 && diff ? (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-(--ide-frame) px-3">
+        <Ico name="vcs-changes" />
+        <span className="font-semibold">All changes</span>
+        <span className="text-(--ide-fg-faint)">
+          {changes.length} {changes.length === 1 ? "file" : "files"}
+        </span>
+      </div>
+      <div className="min-h-0 flex-1">
+        <UnifiedDiff patch={diff.patch} />
+      </div>
+    </div>
+  ) : (
+    <div className="flex h-full flex-col items-center justify-center gap-2 text-(--ide-fg-muted)">
+      <p className="text-[15px] text-(--ide-fg-faint)">No files are open</p>
+      <p>Click a change to see its diff · double-click to edit</p>
+      <p>Pick a file in the Project view to open it</p>
+    </div>
+  );
+
+  // ── Tool windows ───────────────────────────────────────────────────────────
+  const commitTool = (
+    <div className="flex h-full min-h-0 flex-col">
+      <ToolHeader title="Commit">
+        {!watching && panelActive && (
+          <span
+            className="mr-1 text-(--ide-fg-faint)"
+            title="Live watch unavailable — refreshing every 20s"
+          >
+            polling
+          </span>
+        )}
+      </ToolHeader>
+      <div className="flex h-8 shrink-0 items-center gap-0.5 px-2">
+        <ToolButton icon="refresh" title="Refresh" onClick={refreshAll} />
+        <ToolButton
+          icon="vcs-revert"
+          title="Rollback the checked tracked files"
+          disabled={!checkedFiles.some((p) => !isUntracked(changeStatusOf(p)))}
+          onClick={() => rollbackFiles(checkedFiles.filter((p) => !isUntracked(changeStatusOf(p))))}
+        />
+        <ToolButton
+          icon="vcs-diff"
+          title="Show diff of all changes"
+          active={selected === null && changes.length > 0}
+          onClick={() => setSelected(null)}
+        />
+        <ToolButton
+          icon="vcs-changelist"
+          title="New changelist"
+          onClick={() => {
+            const name = prompt("Changelist name")?.trim();
+            if (name) createList.mutate(name);
+          }}
+        />
+        <span className="mx-1 h-4 w-px bg-(--ide-border)" />
+        <ToolButton icon="expandAll" title="Expand all" onClick={() => setCollapsed(new Set())} />
+        <ToolButton
+          icon="collapseAll"
+          title="Collapse all"
+          onClick={() => setCollapsed(new Set([...groups.map((g) => g.id), "unversioned"]))}
+        />
+      </div>
+
+      <div ref={changesScroll} className="min-h-0 flex-1 overflow-y-auto px-2 pb-1">
+        {status && !status.isRepo && (
+          <p className="px-2 py-1 text-(--ide-fg-faint)">This folder is not a git repository.</p>
+        )}
+        {status?.isRepo && changes.length === 0 && (
+          <p className="px-2 py-1 text-(--ide-fg-faint)">No changes. Working tree clean.</p>
+        )}
+        {groups.map((g) => {
+          // The default group is always a drop target so a file can come back
+          // out of a changelist; custom ones vanish when deleted.
+          const empty = g.files.length === 0;
+          if (empty && g.id === "default" && lists.length === 0) return null;
+          return (
+            <div
+              key={g.id}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOver !== g.id) setDragOver(g.id);
               }}
+              onDragLeave={() => setDragOver((cur) => (cur === g.id ? null : cur))}
+              onDrop={onDropInto(g.id === "default" ? null : g.id)}
             >
-              <FolderPlus size={16} />
-            </Button>
-          </div>
-
-          <div ref={changesScroll} className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1">
-            {changes.length === 0 && (
-              <p className="px-2 py-1 text-xs text-ink-faint">Working tree clean.</p>
-            )}
-
-            {groups.map((g) => {
-              // The default group is always a drop target so a file can come
-              // back out of a changelist; custom ones vanish when deleted.
-              const empty = g.files.length === 0;
-              if (empty && g.id === "default" && lists.length === 0) return null;
-              return (
-                <div
-                  key={g.id}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = "move";
-                    if (dragOver !== g.id) setDragOver(g.id);
-                  }}
-                  onDragLeave={() => setDragOver((cur) => (cur === g.id ? null : cur))}
-                  onDrop={onDropInto(g.id === "default" ? null : g.id)}
-                >
-                  {groupHeader(
-                    g.id,
-                    g.name,
-                    g.files,
-                    g.custom ? (
-                      <span className="flex shrink-0 items-center opacity-0 group-hover/hdr:opacity-100">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-5 w-5"
-                          title="Rename changelist"
-                          onClick={() => {
-                            const name = prompt("Changelist name", g.name)?.trim();
-                            if (name && name !== g.name) renameList.mutate({ id: g.id, name });
-                          }}
-                        >
-                          <Pencil size={16} />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-5 w-5"
-                          title="Delete changelist (files are not touched)"
-                          onClick={() => deleteList.mutate(g.id)}
-                        >
-                          <Trash2 size={16} />
-                        </Button>
-                      </span>
-                    ) : null,
-                  )}
-                  {!collapsed.has(g.id) && (
-                    <div className="pl-3">
-                      {g.files.map((f) => fileRow(f, g.id))}
-                      {empty && (
-                        <p className="px-2 py-0.5 m3-label-sm text-ink-faint">Drag files here.</p>
-                      )}
-                    </div>
-                  )}
+              {groupHeader(
+                g.id,
+                g.name,
+                g.files,
+                g.custom ? (
+                  <span className="flex opacity-0 group-hover/hdr:opacity-100">
+                    <ToolButton
+                      icon="edit"
+                      title="Rename changelist"
+                      onClick={() => {
+                        const name = prompt("Changelist name", g.name)?.trim();
+                        if (name && name !== g.name) renameList.mutate({ id: g.id, name });
+                      }}
+                    />
+                    <ToolButton
+                      icon="remove"
+                      title="Delete changelist (files are not touched)"
+                      onClick={() => deleteList.mutate(g.id)}
+                    />
+                  </span>
+                ) : null,
+              )}
+              {!collapsed.has(g.id) && (
+                <div>
+                  {g.files.map((f) => fileRow(f, g.id))}
+                  {empty && <p className="h-6 pl-[42px] text-(--ide-fg-faint)">Drag files here.</p>}
                 </div>
-              );
-            })}
-
-            {untracked.length > 0 && (
-              <div>
-                {groupHeader(
-                  "unversioned",
-                  "Unversioned Files",
-                  untracked,
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-5 shrink-0 px-1.5 m3-label-sm"
-                    title="Add every unversioned file to VCS"
-                    onClick={() => addToVcs.mutate(untracked.map((f) => f.path))}
-                  >
-                    Add all
-                  </Button>,
-                )}
-                {!collapsed.has("unversioned") && (
-                  <div className="pl-3">{untracked.map((f) => fileRow(f, "unversioned"))}</div>
-                )}
-              </div>
+              )}
+            </div>
+          );
+        })}
+        {untracked.length > 0 && (
+          <div>
+            {groupHeader(
+              "unversioned",
+              "Unversioned Files",
+              untracked,
+              <span className="flex opacity-0 group-hover/hdr:opacity-100">
+                <ToolButton
+                  icon="add"
+                  title="Add every unversioned file to VCS"
+                  onClick={() => addToVcs.mutate(untracked.map((f) => f.path))}
+                />
+              </span>,
+            )}
+            {!collapsed.has("unversioned") && (
+              <div>{untracked.map((f) => fileRow(f, "unversioned"))}</div>
             )}
           </div>
+        )}
+      </div>
 
-          <div className="space-y-1.5 border-t border-hairline p-2">
-            <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              placeholder="Commit message"
-              rows={2}
-              className="m3-body-sm w-full resize-y rounded-lg border border-transparent bg-black/18 px-2.5 py-1.5 font-mono text-ink transition-[border-color,background-color] duration-200 ease-emphasized placeholder:text-ink-faint hover:bg-black/26 focus:border-primary/70 focus:outline-none"
+      <div className="shrink-0 space-y-2 border-t border-(--ide-frame) px-3 pt-2.5 pb-3">
+        <label className="flex w-fit cursor-pointer items-center gap-2">
+          <input type="checkbox" checked={amend} onChange={(e) => setAmend(e.target.checked)} />
+          Amend
+        </label>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canCommit) {
+              e.preventDefault();
+              doCommit.mutate(false);
+            }
+          }}
+          placeholder="Commit Message"
+          rows={3}
+          className="ide-code block w-full resize-y rounded-lg border border-(--ide-control-border) bg-transparent px-2.5 py-1.5 text-(--ide-fg)! placeholder:text-(--ide-fg-faint) focus:border-(--ide-accent) focus:outline-none"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <IdeButton
+            primary
+            disabled={!canCommit}
+            onClick={() => doCommit.mutate(false)}
+            title="Commit the checked files (⌘↵)"
+          >
+            Commit
+          </IdeButton>
+          <IdeButton disabled={!canCommit} onClick={() => doCommit.mutate(true)}>
+            Commit and Push…
+          </IdeButton>
+          <span
+            className="ml-auto whitespace-nowrap text-(--ide-fg-faint)"
+            title={`${checkedFiles.length} of ${changes.length} changed files checked`}
+          >
+            {checkedFiles.length} of {changes.length}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+
+  const projectTool = (
+    <div className="flex h-full min-h-0 flex-col">
+      <ToolHeader
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            Project
+            {tree?.truncated && (
+              <span className="font-normal text-(--ide-fg-faint)">(truncated)</span>
+            )}
+          </span>
+        }
+      >
+        <ToolButton
+          icon="locate"
+          title="Select opened file"
+          disabled={!activePath}
+          onClick={() => {
+            if (!activePath) return;
+            setBulk(null);
+            setReveal((prev) => ({ path: activePath, nonce: (prev?.nonce ?? 0) + 1 }));
+          }}
+        />
+        <ToolButton
+          icon="expandAll"
+          title="Expand all"
+          onClick={() => setBulk((b) => ({ mode: "expand", nonce: (b?.nonce ?? 0) + 1 }))}
+        />
+        <ToolButton
+          icon="collapseAll"
+          title="Collapse all"
+          onClick={() => setBulk((b) => ({ mode: "collapse", nonce: (b?.nonce ?? 0) + 1 }))}
+        />
+        <ToolButton
+          icon={showHidden ? "show" : "hide"}
+          active={showHidden}
+          title={
+            showHidden
+              ? "Showing ignored & hidden files — click to hide them"
+              : `Show ignored & hidden files${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}`
+          }
+          onClick={() => setShowHidden(!showHidden)}
+        />
+      </ToolHeader>
+      <div className="relative mx-3 mb-1.5 shrink-0">
+        <Ico
+          name="search"
+          className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2"
+        />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+          placeholder="Find in files"
+          title="Matches file paths and, from two characters up, file contents"
+          className="h-7 w-full rounded-lg border border-(--ide-control-border) bg-transparent pr-7 pl-7 text-(--ide-fg) placeholder:text-(--ide-fg-faint) focus:border-(--ide-accent) focus:outline-none"
+        />
+        {query && (
+          <button
+            onClick={() => setQuery("")}
+            aria-label="Clear search"
+            className="absolute top-1/2 right-1 grid size-5 -translate-y-1/2 cursor-pointer place-items-center rounded hover:bg-(--ide-hover-strong)"
+          >
+            <Ico name="closeSmall" />
+          </button>
+        )}
+      </div>
+      <div ref={treeScroll} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        {searching ? (
+          <SearchResults
+            data={search}
+            loading={searchLoading}
+            query={debouncedQuery}
+            ignored={ignoredSet}
+            onOpen={(path) => openTab({ type: "file", path })}
+          />
+        ) : (
+          <FileTree
+            files={treeFiles}
+            ignored={ignoredSet}
+            selected={fileSelected ?? changeSelected}
+            statuses={statusMap}
+            reveal={reveal}
+            bulk={bulk}
+            onOpen={(path) => openTab({ type: "file", path })}
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  const gitTool = (
+    <div className="flex h-full min-h-0 flex-col">
+      <ToolHeader
+        title={
+          <span className="inline-flex items-center gap-3">
+            Git
+            <span className="rounded-md bg-(--ide-pressed) px-2 py-0.5 font-normal">
+              Log: {status?.branch?.branch ?? "HEAD"}
+            </span>
+          </span>
+        }
+      >
+        <ToolButton icon="refresh" title="Refresh" onClick={refreshAll} />
+        <ToolButton icon="closeSmall" title="Hide" onClick={() => setGitOpen(false)} />
+      </ToolHeader>
+      <div className="flex min-h-0 flex-1 border-t border-(--ide-frame)">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div className="relative shrink-0 px-2 py-1.5">
+            <Ico
+              name="search"
+              className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2"
             />
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <label className="mr-auto flex cursor-pointer items-center gap-1 m3-label-sm text-ink-muted">
-                <input
-                  type="checkbox"
-                  checked={amend}
-                  onChange={(e) => setAmend(e.target.checked)}
-                  className="accent-(--color-accent)"
-                />
-                Amend
-              </label>
-              <span
-                title={`${checkedFiles.length} of ${changes.length} changed files ticked for this commit`}
-                className="m3-label-sm whitespace-nowrap text-ink-faint"
-              >
-                {checkedFiles.length}/{changes.length}
-              </span>
-              <Button size="sm" disabled={!canCommit} onClick={() => doCommit.mutate(false)}>
-                <Check size={16} /> Commit
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={!canCommit}
-                onClick={() => doCommit.mutate(true)}
-              >
-                Commit & Push
-              </Button>
-            </div>
-            {notice && (
-              <p
+            <input
+              value={logFilter}
+              onChange={(e) => setLogFilter(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setLogFilter("")}
+              placeholder="Text, hash or author"
+              className="h-7 w-72 max-w-full rounded-lg border border-(--ide-control-border) bg-transparent pr-2 pl-7 text-(--ide-fg) placeholder:text-(--ide-fg-faint) focus:border-(--ide-accent) focus:outline-none"
+            />
+          </div>
+          <div ref={logScroll} className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+            {visibleCommits.map((c, i) => (
+              <button
+                key={c.hash}
+                onClick={() => setLogCommit({ hash: c.hash, subject: c.subject })}
                 className={cn(
-                  "m3-label-sm",
-                  // A success line is short, so clipping it is fine. git's failures
-                  // carry the fix in their tail ("run 'git branch -D …'"), which a
-                  // single truncated line hid completely.
-                  notice.tone === "ok"
-                    ? "truncate text-ok"
-                    : "line-clamp-4 break-words whitespace-pre-wrap text-err",
+                  "grid h-6 w-full cursor-pointer grid-cols-[18px_minmax(0,1fr)_minmax(0,9rem)_8.5rem] items-center gap-2 rounded-md pr-2 text-left",
+                  logCommit?.hash === c.hash ? "bg-[#2e436e]" : "hover:bg-(--ide-hover)",
                 )}
-                title={notice.text}
               >
-                {notice.text}
+                {/* One-lane graph: the IDE draws branches; a line and a dot per
+                    commit is enough to read history top-down. */}
+                <span className="relative flex h-full justify-center">
+                  <span
+                    className={cn(
+                      "absolute w-0.5 bg-[#5fad65]",
+                      i === 0
+                        ? "top-1/2 bottom-0"
+                        : i === visibleCommits.length - 1
+                          ? "top-0 bottom-1/2"
+                          : "inset-y-0",
+                    )}
+                  />
+                  <span className="relative mt-[7px] size-2.5 rounded-full border-2 border-[#5fad65] bg-(--ide-island)" />
+                </span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <CheckpointBadge checkpoint={c.checkpoint} />
+                  <span className="truncate">{c.subject}</span>
+                  {c.refs.map((r) => (
+                    <span
+                      key={r}
+                      className="inline-flex shrink-0 items-center gap-1 text-[12px] text-(--ide-fg-muted)"
+                    >
+                      <Ico name="branch" className="size-3.5!" />
+                      {r}
+                    </span>
+                  ))}
+                </span>
+                <span className="truncate text-(--ide-fg-muted)">{c.author}</span>
+                <span className="truncate text-right text-(--ide-fg-muted)">{c.date}</span>
+              </button>
+            ))}
+            {history && visibleCommits.length === 0 && (
+              <p className="px-2 py-1 text-(--ide-fg-faint)">
+                {history.commits.length === 0 ? "No commits." : "No commit matches."}
               </p>
             )}
           </div>
         </div>
-
-        <Splitter axis="y" size={changesHeight} onResize={setChangesHeight} min={140} max={700} />
-
-        {/* Bottom: project files ⟷ history */}
-        <div className="flex items-center gap-2 px-3 pt-1.5 pb-0.5">
-          <div className="segment p-0.5">
-            {(["files", "history"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setBottomView(v)}
-                className={cn(
-                  "m3-label-md cursor-pointer rounded-lg px-2.5 py-1 font-semibold",
-                  "transition-colors duration-150",
-                  bottomView === v
-                    ? "bg-inverse-surface text-on-inverse-surface"
-                    : "text-ink-muted hover:text-ink",
-                )}
-              >
-                {v === "files"
-                  ? `Project files${tree?.truncated ? " (truncated)" : ""}`
-                  : "History"}
-              </button>
-            ))}
-          </div>
-          {bottomView === "files" && (
-            <div className="relative ml-auto min-w-0 flex-1">
-              <Search
-                size={16}
-                className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-ink-faint"
-              />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-                placeholder="Find…"
-                title="Matches file paths and, from two characters up, file contents"
-                className={cn(
-                  "m3-body-sm h-7 w-full min-w-16 rounded-pill border border-transparent bg-black/18 pl-7 text-ink placeholder:text-ink-faint focus:border-primary/70 focus:outline-none",
-                  // Room for the clear button only once there is something to clear.
-                  query ? "pr-7" : "pr-2",
-                )}
-              />
-              {query && (
-                <button
-                  onClick={() => setQuery("")}
-                  aria-label="Clear search"
-                  className="absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-pill p-0.5 text-ink-faint hover:text-ink"
-                >
-                  <X size={14} />
-                </button>
+        <div className="flex w-[34%] min-w-64 flex-col border-l border-(--ide-frame)">
+          {logCommit ? (
+            <>
+              <div className="shrink-0 space-y-0.5 px-3 py-2">
+                <p className="line-clamp-2 font-semibold">{logCommit.subject}</p>
+                <p className="ide-code text-[12px]! text-(--ide-fg-faint)!">
+                  {logCommit.hash.slice(0, 10)}
+                </p>
+              </div>
+              {logCheckpointId && (
+                <CheckpointStrip
+                  projectId={project.id}
+                  checkpointId={logCheckpointId}
+                  pathId={pathId}
+                />
               )}
-            </div>
-          )}
-          {bottomView === "files" && (
-            <button
-              onClick={() => setShowHidden(!showHidden)}
-              aria-pressed={showHidden}
-              title={
-                showHidden
-                  ? "Showing ignored & hidden files — click to hide them"
-                  : `Show ignored & hidden files${hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}`
-              }
-              className={cn(
-                "grid size-7 shrink-0 cursor-pointer place-items-center rounded-pill transition-colors duration-150",
-                showHidden
-                  ? "bg-inverse-surface text-on-inverse-surface"
-                  : "text-ink-muted hover:bg-white/8 hover:text-ink",
-              )}
-            >
-              {showHidden ? <Eye size={16} /> : <EyeOff size={16} />}
-            </button>
+              <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+                {(commitFilesData?.files ?? []).map((f) => (
+                  <button
+                    key={f.path}
+                    onClick={() =>
+                      openTab({
+                        type: "commit",
+                        hash: logCommit.hash,
+                        subject: logCommit.subject,
+                        file: f.path,
+                      })
+                    }
+                    title={`${f.path} — open the diff`}
+                    className={cn(
+                      "flex h-6 w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-left",
+                      commitSel?.hash === logCommit.hash && commitSel.file === f.path
+                        ? "bg-[#2e436e]"
+                        : "hover:bg-(--ide-hover)",
+                    )}
+                  >
+                    <FileIco path={f.path} />
+                    <span className="shrink-0" style={{ color: statusTone(f.status) }}>
+                      {f.path.split("/").pop()}
+                    </span>
+                    <span className="min-w-0 truncate text-(--ide-fg-faint)">
+                      {f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : ""}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="grid flex-1 place-items-center text-(--ide-fg-faint)">Select a commit</p>
           )}
         </div>
-        <div ref={bottomScroll} className="min-h-0 flex-1 overflow-y-auto p-1.5 pt-0.5">
-          {bottomView === "files" && searching ? (
-            <SearchResults
-              data={search}
-              loading={searchLoading}
-              query={debouncedQuery}
-              ignored={ignoredSet}
-              onOpen={(path) => setSelected({ type: "file", path })}
-            />
-          ) : bottomView === "files" ? (
-            <FileTree
-              files={treeFiles}
-              ignored={ignoredSet}
-              selected={fileSelected ?? changeSelected}
-              statuses={statusMap}
-              reveal={reveal}
-              // Tree clicks always preview the file; the Changes list is where diffs open.
-              onOpen={(path) => setSelected({ type: "file", path })}
-            />
-          ) : (
-            <div>
-              {(history?.commits ?? []).map((c) => (
-                <button
-                  key={c.hash}
-                  onClick={() => setSelected({ type: "commit", hash: c.hash, subject: c.subject })}
-                  className={cn(
-                    "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-1.5 py-1 text-left",
-                    commitSel?.hash === c.hash
-                      ? "bg-secondary-container text-on-secondary-container"
-                      : "hover:bg-white/6",
-                  )}
-                >
-                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent/60" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-1">
-                      <CheckpointBadge checkpoint={c.checkpoint} />
-                      <span className="min-w-0 truncate m3-label-md text-ink">{c.subject}</span>
-                    </span>
-                    <span className="block truncate m3-label-sm text-ink-faint">
-                      <span className="font-mono">{c.shortHash}</span> · {c.author} · {c.date}
-                      {c.refs.map((r) => (
-                        <span
-                          key={r}
-                          className="ml-1 rounded-pill border border-accent/30 bg-accent/10 px-1 font-mono m3-label-sm text-accent"
-                        >
-                          {r}
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-                </button>
-              ))}
-              {history && history.commits.length === 0 && (
-                <p className="px-2 py-1 text-xs text-ink-faint">No commits.</p>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="ide flex h-full min-h-0 flex-col">
+      {/* Main toolbar: repo and branch widgets, as at the top of the IDE. */}
+      <div className="flex h-11 shrink-0 items-center gap-1 px-2">
+        <label
+          className="relative flex h-[30px] max-w-72 cursor-pointer items-center gap-2 rounded-lg pr-1.5 pl-1.5 font-semibold hover:bg-(--ide-hover-strong)"
+          title="Repository"
+        >
+          <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-[#3871e1] text-[11px] font-bold text-white">
+            {repoLabel.slice(0, 1).toUpperCase()}
+          </span>
+          <span className="truncate">{repoLabel}</span>
+          <Ico name="chevronDown" />
+          {/* Selection, unchecks and commit message are keyed by repo path, so
+              switching repos reveals that repo's own state instead of clearing. */}
+          <select
+            value={pathId}
+            onChange={(e) => setPathId(e.target.value)}
+            aria-label="Repository"
+            className="absolute inset-0 cursor-pointer opacity-0"
+          >
+            {project.paths.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="min-w-0 max-w-80">
+          <BranchMenu
+            projectId={project.id}
+            pathId={pathId}
+            onChanged={refreshAll}
+            onNotice={(tone, text) => setNotice({ tone, text })}
+          />
+        </div>
+        {status?.branch && status.branch.ahead > 0 && (
+          <span
+            className="inline-flex shrink-0 items-center gap-0.5 text-(--ide-added)"
+            title="Commits to push"
+          >
+            ↑{status.branch.ahead}
+          </span>
+        )}
+        {status?.branch && status.branch.behind > 0 && (
+          <span
+            className="inline-flex shrink-0 items-center gap-0.5 text-(--ide-link)"
+            title="Commits to pull"
+          >
+            ↓{status.branch.behind}
+          </span>
+        )}
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        {/* Tool-window stripe */}
+        <div className="flex w-11 shrink-0 flex-col items-center gap-1 pt-0.5 pb-1.5">
+          <StripeButton
+            icon="tw-project"
+            title="Project"
+            active={leftTool === "project"}
+            onClick={() => setLeftTool(leftTool === "project" ? null : "project")}
+          />
+          <StripeButton
+            icon="tw-commit"
+            title={`Commit${changes.length ? ` (${changes.length})` : ""}`}
+            active={leftTool === "commit"}
+            onClick={() => setLeftTool(leftTool === "commit" ? null : "commit")}
+          />
+          <div className="mt-auto" />
+          <StripeButton
+            icon="tw-vcs"
+            title="Git"
+            active={gitOpen}
+            onClick={() => setGitOpen(!gitOpen)}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-1 flex-col pr-1.5">
+          <div className="flex min-h-0 flex-1">
+            {leftTool && (
+              <>
+                <div className="ide-island shrink-0" style={{ width: colWidth }}>
+                  {leftTool === "commit" ? commitTool : projectTool}
+                </div>
+                <Splitter
+                  axis="x"
+                  size={colWidth}
+                  onResize={setColWidth}
+                  min={240}
+                  max={720}
+                  className="w-1.5 bg-transparent! hover:bg-(--ide-accent)/40!"
+                />
+              </>
+            )}
+            <div className="ide-island relative flex min-w-0 flex-1 flex-col">
+              <EditorTabs
+                tabs={editorTabs}
+                active={activeKey}
+                onSelect={(key) => {
+                  const t = tabs.find((x) => tabKey(x) === key);
+                  if (t) setSelected(t);
+                }}
+                onClose={closeTab}
+                right={tabActions}
+              />
+              <div className="min-h-0 flex-1">{editorBody}</div>
+              {notice && (
+                <div className="pointer-events-none absolute right-4 bottom-4 z-20">
+                  <Balloon tone={notice.tone} text={notice.text} onClose={() => setNotice(null)} />
+                </div>
               )}
             </div>
+          </div>
+          {gitOpen && (
+            <>
+              <Splitter
+                axis="y"
+                size={-gitHeight}
+                onResize={(v) => setGitHeight(Math.min(640, Math.max(160, -v)))}
+                min={-640}
+                max={-160}
+                className="h-1.5 bg-transparent! hover:bg-(--ide-accent)/40!"
+              />
+              <div className="ide-island shrink-0" style={{ height: gitHeight }}>
+                {gitTool}
+              </div>
+            </>
           )}
         </div>
       </div>
 
-      <Splitter axis="x" size={colWidth} onResize={setColWidth} min={220} max={640} />
-
-      {/* ── Right: diff / file viewer / commit ────────────────────────────── */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {selected && selected.type !== "commit" && (
-          <div className="flex items-center gap-2 border-b border-hairline px-3 py-1.5">
-            <span className="truncate font-mono text-xs text-ink">{selected.path}</span>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-5 w-5 shrink-0"
-              title="Locate in Project files"
-              onClick={() => {
-                setBottomView("files");
-                setReveal((prev) => ({ path: selected.path, nonce: (prev?.nonce ?? 0) + 1 }));
-              }}
-            >
-              <LocateFixed size={16} />
-            </Button>
-            {selected.type === "file" && (
-              <div className="ml-auto flex items-center gap-1">
-                {fileContent && !editable && (
-                  <span className="m3-label-sm text-ink-faint">
-                    {fileContent.binary ? "binary — read only" : "truncated at 1 MB — read only"}
-                  </span>
-                )}
-                {(isSvg || vector) && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant={!vectorSource ? "primary" : "ghost"}
-                      onClick={() => setVectorSource(false)}
-                      title="Rendered preview"
-                    >
-                      <Eye size={16} /> Preview
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={vectorSource ? "primary" : "ghost"}
-                      onClick={() => setVectorSource(true)}
-                      title="Editable source"
-                    >
-                      <Code size={16} /> Source
-                    </Button>
-                  </>
-                )}
-                {selected.path.toLowerCase().endsWith(".md") && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant={!mdSource ? "primary" : "ghost"}
-                      onClick={() => setMdSource(false)}
-                      title="Rendered preview"
-                    >
-                      <Eye size={16} /> Preview
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant={mdSource ? "primary" : "ghost"}
-                      onClick={() => setMdSource(true)}
-                      title="Editable source"
-                    >
-                      <Code size={16} /> Source
-                    </Button>
-                  </>
-                )}
-                {/* No Save / unsaved / Discard chrome on purpose: it appeared and
-                    vanished as you typed, shifting the header around. Saving is
-                    automatic, so the only thing worth interrupting for is the
-                    conflict banner below. */}
-              </div>
-            )}
-            {selected.type === "change" && (
-              <>
-                <Badge>{changes.find((f) => f.path === selected.path)?.status ?? ""}</Badge>
-                {/* Which turn last wrote this file — nothing shown when none did. */}
-                <LedgerAttribution
-                  projectId={project.id}
-                  repoPath={project.paths.find((p) => p.id === pathId)?.path}
-                  relPath={selected.path}
-                />
-                <div className="ml-auto flex shrink-0 items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    title="Open this file in the editor"
-                    onClick={() => setSelected({ type: "file", path: selected.path })}
-                  >
-                    <Pencil size={16} /> Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={sideBySide ? "primary" : "ghost"}
-                    onClick={() => setSideBySide(true)}
-                    title="Side-by-side"
-                  >
-                    <Columns2 size={16} />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={!sideBySide ? "primary" : "ghost"}
-                    onClick={() => setSideBySide(false)}
-                    title="Unified"
-                  >
-                    <Rows3 size={16} />
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        )}
-        {commitSel && (
-          <div className="flex items-center gap-2 border-b border-hairline px-3 py-1.5">
-            {commitSel.file && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSelected({ ...commitSel, file: undefined })}
-              >
-                <ArrowLeft size={16} /> files
-              </Button>
-            )}
-            <span className="font-mono m3-label-sm text-accent">{commitSel.hash.slice(0, 10)}</span>
-            <span className="min-w-0 truncate text-xs text-ink">{commitSel.subject}</span>
-            {commitSel.file && (
-              <span className="truncate font-mono m3-label-sm text-ink-faint">
-                {commitSel.file}
-              </span>
-            )}
-          </div>
-        )}
-        {/* Who made this commit, and why — nothing rendered for an orphan. */}
-        {commitSel && commitCheckpointId && (
-          <CheckpointStrip
-            projectId={project.id}
-            checkpointId={commitCheckpointId}
-            pathId={pathId}
-          />
-        )}
-
-        <div className="min-h-0 flex-1">
-          {commitSel ? (
-            commitSel.file ? (
-              commitPatch ? (
-                <SideBySideDiff patch={commitPatch.patch} />
-              ) : (
-                <p className="p-4 text-xs text-ink-faint">Loading…</p>
-              )
-            ) : (
-              <div className="h-full overflow-y-auto p-2">
-                {(commitFilesData?.files ?? []).map((f) => (
-                  <button
-                    key={f.path}
-                    onClick={() => setSelected({ ...commitSel, file: f.path })}
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-white/6"
-                  >
-                    <span
-                      className={cn(
-                        "w-3 shrink-0 text-center font-mono m3-label-sm font-bold",
-                        STATUS_TONE[f.status] ?? "text-ink-muted",
-                      )}
-                    >
-                      {f.status}
-                    </span>
-                    <span className="truncate font-mono m3-label-md">{f.path}</span>
-                  </button>
-                ))}
-              </div>
-            )
-          ) : fileSelected ? (
-            fileContent ? (
-              vectorPreview ? (
-                <VectorPane
-                  src={
-                    isSvg
-                      ? rawSrc(project.id, pathId, fileSelected, "worktree")
-                      : svgDataUrl(vector!.svg)
-                  }
-                  note={
-                    vector?.unresolvedColors
-                      ? "Colours point at @color/… resources this file does not carry — drawn in the pane's text colour."
-                      : undefined
-                  }
-                />
-              ) : fileSelected.toLowerCase().endsWith(".md") && !mdSource && !fileContent.binary ? (
-                <MarkdownView source={fileContent.content} />
-              ) : editable ? (
-                <div className="flex h-full min-h-0 flex-col">
-                  {conflicted && (
-                    <div className="flex items-center gap-2 border-b border-warn/40 bg-warn/10 px-3 py-1.5">
-                      <span className="min-w-0 flex-1 m3-label-sm text-warn">
-                        This file changed on disk while you were editing it.
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        title="Throw away your edits and load the version on disk"
-                        onClick={() => dropBuffer(fileSelected)}
-                      >
-                        Reload
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        title="Keep your edits and overwrite what is on disk"
-                        onClick={() => commitEdit(fileContent.hash)}
-                      >
-                        Overwrite
-                      </Button>
-                    </div>
-                  )}
-                  <div className="min-h-0 flex-1">
-                    <Suspense
-                      fallback={<p className="p-4 text-xs text-ink-faint">Loading editor…</p>}
-                    >
-                      {/* Keyed on the path ALONE. Including the content hash meant
-                          every autosave changed the key and remounted the editor,
-                          throwing caret and scroll position back to the top.
-                          Content updates are pushed in as a transaction instead. */}
-                      <FileEditor
-                        key={fileSelected}
-                        path={fileSelected}
-                        doc={editorText}
-                        onChange={onEditorChange}
-                        onSave={() => commitEdit()}
-                      />
-                    </Suspense>
-                  </div>
-                </div>
-              ) : (
-                <FileView
-                  file={fileContent}
-                  media={
-                    fileSelected && previewKind(fileSelected) !== "text"
-                      ? {
-                          kind: previewKind(fileSelected),
-                          src: rawSrc(project.id, pathId, fileSelected, "worktree"),
-                        }
-                      : null
-                  }
-                />
-              )
-            ) : (
-              <p className="p-4 text-xs text-ink-faint">Loading…</p>
-            )
-          ) : changeSelected && isImagePath(changeSelected) ? (
-            // git's patch for an image says "Binary files differ" and nothing else.
-            // Two panes side by side is the review a person can actually do.
-            <div className="flex h-full min-h-0 divide-x divide-hairline">
-              <ImagePane
-                src={rawSrc(project.id, pathId, changeSelected, "head")}
-                label="HEAD"
-                missing={isUntracked(changeStatusOf(changeSelected))}
-              />
-              <ImagePane
-                src={rawSrc(project.id, pathId, changeSelected, "worktree")}
-                label="Working tree"
-                missing={changeStatusOf(changeSelected).includes("D")}
-              />
-            </div>
-          ) : diff ? (
-            changeSelected && sideBySide ? (
-              <SideBySideDiff
-                patch={diff.patch}
-                onRevertHunk={(i) => {
-                  const hunks = splitHunks(diff.patch);
-                  const patch = hunks[i];
-                  if (!patch) return;
-                  void confirm({
-                    title: "Rollback this hunk?",
-                    body: "The change is discarded from your working tree.",
-                    confirmLabel: "Rollback",
-                    tone: "danger",
-                  }).then((ok) => ok && revertHunk.mutate(patch));
-                }}
-              />
-            ) : (
-              <UnifiedDiff patch={diff.patch} />
-            )
-          ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-2">
-              <FileDiff size={26} className="text-ink-faint" />
-              <p className="text-sm text-ink-muted">Pick a path to see its diff.</p>
-            </div>
+      {/* Status bar: breadcrumbs left, caret and file facts right. */}
+      <div className="flex h-7 shrink-0 items-center gap-1 px-3 text-(--ide-fg-muted)">
+        <span className="truncate">{repoLabel}</span>
+        {activePath?.split("/").map((part, i, all) => (
+          <span key={i} className="inline-flex min-w-0 items-center gap-1">
+            <Ico name="chevronRight" className="size-3.5! opacity-70" />
+            {i === all.length - 1 && <FileIco path={activePath} />}
+            <span className={cn("truncate", i === all.length - 1 && "text-(--ide-fg)")}>
+              {part}
+            </span>
+          </span>
+        ))}
+        <span className="ml-auto flex shrink-0 items-center gap-4">
+          {fileSelected && editable && cursor && (
+            <span>
+              {cursor.line}:{cursor.col}
+            </span>
           )}
-        </div>
+          {fileSelected && editable && (
+            <>
+              <span>{editorText.includes("\r\n") ? "CRLF" : "LF"}</span>
+              <span>UTF-8</span>
+            </>
+          )}
+          {status?.branch?.branch && (
+            <span className="inline-flex items-center gap-1">
+              <Ico name="branch" className="size-3.5!" />
+              {status.branch.branch}
+            </span>
+          )}
+        </span>
       </div>
     </div>
   );

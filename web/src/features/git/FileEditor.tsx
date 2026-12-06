@@ -102,9 +102,11 @@ interface Props {
   doc: string;
   onChange: (next: string) => void;
   onSave: () => void;
+  /** Caret position, 1-based, for the status bar. */
+  onCursor?: (line: number, col: number) => void;
 }
 
-export default function FileEditor({ path, doc, onChange, onSave }: Props) {
+export default function FileEditor({ path, doc, onChange, onSave, onCursor }: Props) {
   const host = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   // The last text this editor emitted. The parent stores that exact string, so
@@ -112,9 +114,9 @@ export default function FileEditor({ path, doc, onChange, onSave }: Props) {
   // not a full re-read of the document on every keystroke.
   const emitted = useRef<string | null>(null);
   // Handlers are rebuilt every render; the editor must not be.
-  const cbs = useRef({ onChange, onSave });
+  const cbs = useRef({ onChange, onSave, onCursor });
   useEffect(() => {
-    cbs.current = { onChange, onSave };
+    cbs.current = { onChange, onSave, onCursor };
   });
 
   useEffect(() => {
@@ -133,6 +135,11 @@ export default function FileEditor({ path, doc, onChange, onSave }: Props) {
           // preventDefault (via returning true) stops the browser's Save page.
           Prec.highest(keymap.of([{ key: "Mod-s", run: () => (cbs.current.onSave(), true) }])),
           EditorView.updateListener.of((u) => {
+            if (u.selectionSet || u.docChanged) {
+              const head = u.state.selection.main.head;
+              const line = u.state.doc.lineAt(head);
+              cbs.current.onCursor?.(line.number, head - line.from + 1);
+            }
             if (!u.docChanged) return;
             const text = u.state.doc.toString();
             emitted.current = text;
