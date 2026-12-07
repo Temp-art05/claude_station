@@ -139,6 +139,8 @@ export const projectSchema = z.object({
   status: projectStatusSchema.default("active"),
   /** Manual order inside the column. Ties fall back to `updatedAt` desc. */
   sortOrder: z.number().default(0),
+  /** Backlog group (`ProjectGroup.id`); null = no group. Kept while in Working on. */
+  groupId: z.string().nullable().default(null),
   paths: z.array(projectPathSchema).default([]),
 });
 export type Project = z.infer<typeof projectSchema>;
@@ -157,6 +159,7 @@ export type ProjectPathInput = z.infer<typeof projectPathInputSchema>;
 export const projectInputSchema = z.object({
   name: z.string().min(1),
   description: z.string().default(""),
+  groupId: z.string().nullable().optional(),
   paths: z.array(projectPathInputSchema).default([]),
 });
 export type ProjectInput = z.infer<typeof projectInputSchema>;
@@ -165,8 +168,27 @@ export type ProjectInput = z.infer<typeof projectInputSchema>;
 export const projectBoardInputSchema = z.object({
   active: z.array(z.string()).default([]),
   backlog: z.array(z.string()).default([]),
+  /** Group id of each listed project (null = none), written with the order. Ids left out keep theirs. */
+  groups: z.record(z.string(), z.string().nullable()).optional(),
 });
 export type ProjectBoardInput = z.infer<typeof projectBoardInputSchema>;
+
+/** A named section of the Backlog column ("PK Studio", "Libs"…). */
+export const projectGroupSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  sortOrder: z.number().int(),
+  createdAt: z.string(),
+});
+export type ProjectGroup = z.infer<typeof projectGroupSchema>;
+
+export const projectGroupInputSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+});
+export type ProjectGroupInput = z.infer<typeof projectGroupInputSchema>;
+
+/** Every group id, in the order the Backlog should show them. */
+export const projectGroupOrderSchema = z.object({ ids: z.array(z.string()) });
 
 // ── Chat sessions ─────────────────────────────────────────────────────────────
 

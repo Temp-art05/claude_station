@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { FastifyInstance } from "fastify";
-import { and, asc, desc, eq, min } from "drizzle-orm";
+import { and, asc, desc, eq, max, min, ne } from "drizzle-orm";
 import { z } from "zod";
 import {
   projectBoardInputSchema,
+  projectGroupInputSchema,
+  projectGroupOrderSchema,
   projectInputSchema,
   projectPathInputSchema,
   type PathCommandInput,
@@ -123,8 +125,11 @@ export function projectRoutes(app: FastifyInstance): void {
           // Ids the client no longer shares with the DB (a project deleted
           // mid-drag) are skipped rather than failing the whole reorder.
           if (!known.has(id)) return;
+          const groupId = input.groups?.[id];
           db.update(schema.projects)
-            .set({ status, sortOrder: i })
+            .set(
+              groupId === undefined ? { status, sortOrder: i } : { status, sortOrder: i, groupId },
+            )
             .where(eq(schema.projects.id, id))
             .run();
         });
@@ -159,6 +164,7 @@ export function projectRoutes(app: FastifyInstance): void {
           updatedAt: now,
           status: "active",
           sortOrder: (topRank ?? 0) - 1,
+          groupId: input.groupId ?? null,
         })
         .run();
       input.paths.forEach((p, i) => insertPath(id, p, i, p.isDefault || i === 0));
@@ -217,6 +223,7 @@ export function projectRoutes(app: FastifyInstance): void {
         .set({
           name: input.name ?? existing.name,
           description: input.description ?? existing.description,
+          groupId: input.groupId === undefined ? existing.groupId : input.groupId,
           updatedAt: nowIso(),
         })
         .where(eq(schema.projects.id, id))
@@ -229,6 +236,80 @@ export function projectRoutes(app: FastifyInstance): void {
       }
     });
     return loadProject(id);
+  });
+
+  // ── Backlog groups ──────────────────────────────────────────────────────────
+
+  const listGroups = () =>
+    db
+      .select()
+      .from(schema.projectGroups)
+      .orderBy(asc(schema.projectGroups.sortOrder), asc(schema.projectGroups.createdAt))
+      .all();
+
+  /** Another group already called `name` (case-insensitive), if any. */
+  const nameTaken = (name: string, exceptId?: string) =>
+    listGroups().some((g) => g.id !== exceptId && g.name.toLowerCase() === name.toLowerCase());
+
+  app.get("/api/project-groups", async () => listGroups());
+
+  app.post("/api/project-groups", async (req, reply) => {
+    const { name } = projectGroupInputSchema.parse(req.body);
+    if (nameTaken(name)) return reply.code(409).send({ error: `A group named "${name}" exists` });
+    const last = db
+      .select({ max: max(schema.projectGroups.sortOrder) })
+      .from(schema.projectGroups)
+      .get()?.max;
+    const group = { id: newId(), name, sortOrder: (last ?? -1) + 1, createdAt: nowIso() };
+    db.insert(schema.projectGroups).values(group).run();
+    reply.code(201);
+    return group;
+  });
+
+  app.patch<{ Params: { id: string } }>("/api/project-groups/:id", async (req, reply) => {
+    const { id } = idParam.parse(req.params);
+    const { name } = projectGroupInputSchema.parse(req.body);
+    const existing = db
+      .select()
+      .from(schema.projectGroups)
+      .where(eq(schema.projectGroups.id, id))
+      .get();
+    if (!existing) return reply.code(404).send({ error: "Group not found" });
+    if (nameTaken(name, id))
+      return reply.code(409).send({ error: `A group named "${name}" exists` });
+    db.update(schema.projectGroups).set({ name }).where(eq(schema.projectGroups.id, id)).run();
+    return { ...existing, name };
+  });
+
+  /** The projects in it stay where they are on the board, just with no group. */
+  app.delete<{ Params: { id: string } }>("/api/project-groups/:id", async (req, reply) => {
+    const { id } = idParam.parse(req.params);
+    db.transaction(() => {
+      db.update(schema.projects)
+        .set({ groupId: null })
+        .where(eq(schema.projects.groupId, id))
+        .run();
+      db.delete(schema.projectGroups).where(eq(schema.projectGroups.id, id)).run();
+    });
+    reply.code(204);
+  });
+
+  /** Ids not listed (made meanwhile in another tab) keep their rank after these. */
+  app.put("/api/project-groups/order", async (req) => {
+    const { ids } = projectGroupOrderSchema.parse(req.body);
+    db.transaction(() => {
+      ids.forEach((id, i) => {
+        db.update(schema.projectGroups)
+          .set({ sortOrder: i })
+          .where(eq(schema.projectGroups.id, id))
+          .run();
+      });
+      db.update(schema.projectGroups)
+        .set({ sortOrder: ids.length })
+        .where(and(...ids.map((id) => ne(schema.projectGroups.id, id))))
+        .run();
+    });
+    return listGroups();
   });
 
   app.delete<{ Params: { id: string } }>("/api/projects/:id", async (req, reply) => {

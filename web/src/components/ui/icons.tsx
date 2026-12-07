@@ -67,6 +67,7 @@ export const LocateFixed = glyph("my_location");
 export const MessageSquarePlus = glyph("add_comment");
 export const ExternalLink = glyph("open_in_new");
 export const GripVertical = glyph("drag_indicator");
+export const Tag = glyph("label");
 export const Archive = glyph("archive");
 export const History = glyph("history");
 export const Rows3 = glyph("table_rows");

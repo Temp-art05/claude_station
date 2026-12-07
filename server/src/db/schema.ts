@@ -10,6 +10,16 @@ export const projects = sqliteTable("projects", {
   status: text("status").notNull().default("active"),
   /** Manual order inside the column; ties fall back to `updated_at` desc. */
   sortOrder: integer("sort_order").notNull().default(0),
+  /** Backlog group (`project_groups.id`); null = no group. Kept while in Working on. */
+  groupId: text("group_id"),
+});
+
+/** Named sections of the Backlog column, in the order they are shown. */
+export const projectGroups = sqliteTable("project_groups", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull(),
 });
 
 export const projectPaths = sqliteTable(
