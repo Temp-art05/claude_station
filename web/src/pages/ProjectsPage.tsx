@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   ArrowLeft,
@@ -556,7 +556,7 @@ export function ProjectsPage() {
     let offset = 0;
     const status: ProjectStatus = "backlog";
     return (
-      <div className="flex items-stretch gap-4 overflow-x-auto pb-4">
+      <SideScroll>
         {column(
           "active",
           titleRow(
@@ -588,7 +588,7 @@ export function ProjectsPage() {
           );
         })}
         {addGroupColumn()}
-      </div>
+      </SideScroll>
     );
   };
 
@@ -640,5 +640,57 @@ export function ProjectsPage() {
         onClose={() => setCreateOpen(false)}
       />
     </div>
+  );
+}
+
+/**
+ * A row wider than the page, with a second horizontal scrollbar above it. The
+ * columns are long, so the row's own scrollbar sits far below the fold; the top
+ * one mirrors it and stays in reach. It only shows while the row overflows.
+ */
+function SideScroll({ children }: { children: ReactNode }) {
+  const top = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState({ content: 0, view: 0 });
+
+  useEffect(() => {
+    const el = body.current;
+    const inner = row.current;
+    if (!el || !inner) return;
+    const measure = () => setWidth({ content: el.scrollWidth, view: el.clientWidth });
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    ro.observe(inner);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+
+  /** Copy one bar's position to the other. Equal values fire no event, so no loop. */
+  const sync = (from: HTMLDivElement | null, to: HTMLDivElement | null) => {
+    if (from && to && to.scrollLeft !== from.scrollLeft) to.scrollLeft = from.scrollLeft;
+  };
+
+  const overflows = width.content > width.view + 1;
+  return (
+    <>
+      <div
+        ref={top}
+        aria-hidden
+        className={cn("mb-2 overflow-x-auto overflow-y-hidden", !overflows && "hidden")}
+        onScroll={() => sync(top.current, body.current)}
+      >
+        <div className="h-px" style={{ width: width.content }} />
+      </div>
+      <div
+        ref={body}
+        className="overflow-x-auto pb-4"
+        onScroll={() => sync(body.current, top.current)}
+      >
+        <div ref={row} className="flex w-max items-stretch gap-4">
+          {children}
+        </div>
+      </div>
+    </>
   );
 }
